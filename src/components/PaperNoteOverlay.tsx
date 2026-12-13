@@ -3,7 +3,7 @@ import { Check, ExternalLink, EyeOff, Play, RotateCw, X } from 'lucide-react';
 import { VIBE_META } from '../data/starterMovies';
 import type { Movie, SpinResult } from '../types/movie';
 import type { NoteScreenRect } from './GachaCanvas3D';
-import { formatRuntime } from '../utils/gachaLogic';
+import { formatRuntime, getPosterUrl } from '../utils/gachaLogic';
 import { OptionIllustration } from './CinemaIllustrations';
 
 interface PaperNoteOverlayProps {
@@ -135,29 +135,31 @@ function TicketPoster({
   const [fetchedPoster, setFetchedPoster] = useState<string>('');
   const meta = VIBE_META[movie.vibe];
 
-  const activePoster = movie.poster || fetchedPoster;
+  const initialPoster = getPosterUrl(movie);
+  const activePoster = initialPoster || fetchedPoster;
 
   useEffect(() => {
     setImgFailed(false);
-    setFetchedPoster('');
-    if (movie.poster) return;
+    if (getPosterUrl(movie)) return;
     let cancelled = false;
     fetch(`/api/tmdb?title=${encodeURIComponent(movie.title)}&year=${movie.year}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { poster?: string } | null) => {
         if (!cancelled && data?.poster) {
-          const url = data.poster.replace(/^http:\/\//i, 'https://');
-          setFetchedPoster(url);
-          onPosterResolved?.(movie.id, url);
+          const url = getPosterUrl({ poster: data.poster } as Movie);
+          if (url) {
+            setFetchedPoster(url);
+            onPosterResolved?.(movie.id, url);
+          }
         }
       })
       .catch(() => {
-        // Keep styled vintage mini-poster card
+        // Keep fallback
       });
     return () => {
       cancelled = true;
     };
-  }, [movie.id, movie.title, movie.year, movie.poster, onPosterResolved]);
+  }, [movie.id, movie.title, movie.year, movie.poster, movie.poster_path, onPosterResolved]);
 
   const sizeClass = size === 'sm' ? 'w-20 sm:w-24' : 'w-28 sm:w-36';
   const cleanTitle = movie.title.split('(')[0].trim();

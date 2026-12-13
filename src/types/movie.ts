@@ -21,6 +21,8 @@ export interface Movie {
   providers: string[];
   why: string;
   poster?: string;
+  poster_path?: string;
+  posterUrl?: string;
   imdbId?: string;
   imdbRating?: number | null;
   overview?: string;

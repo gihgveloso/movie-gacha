@@ -59,32 +59,37 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
   try {
     const yearParam = /^\d{4}$/.test(year) ? `&year=${year}` : '';
-    let searchResp = await fetch(
-      `https://api.themoviedb.org/3/search/movie?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(cleanPrimary)}${yearParam}&include_adult=false`,
-      { signal: AbortSignal.timeout(6000) },
-    );
-    let sData = searchResp.ok
-      ? ((await searchResp.json()) as {
-          results?: Array<{
-            id: number;
-            poster_path?: string;
-            overview?: string;
-            vote_average?: number;
-          }>;
-        })
-      : null;
+    let results: Array<{ id: number; poster_path?: string; overview?: string; vote_average?: number }> = [];
 
-    if ((!sData?.results || sData.results.length === 0) && yearParam) {
-      searchResp = await fetch(
-        `https://api.themoviedb.org/3/search/movie?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(cleanPrimary)}&include_adult=false`,
+    // Attempt search with year if provided
+    if (yearParam) {
+      const searchResp = await fetch(
+        `https://api.themoviedb.org/3/search/movie?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(cleanPrimary)}${yearParam}&include_adult=false`,
         { signal: AbortSignal.timeout(6000) },
       );
       if (searchResp.ok) {
-        sData = (await searchResp.json()) as typeof sData;
+        const sData = (await searchResp.json()) as { results?: typeof results };
+        results = sData.results ?? [];
       }
     }
 
-    const hit = sData?.results?.[0];
+    // If 0 results or no poster found, retry without year
+    if (results.length === 0 || !results.some((r) => r.poster_path)) {
+      const fallbackResp = await fetch(
+        `https://api.themoviedb.org/3/search/movie?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(cleanPrimary)}&include_adult=false`,
+        { signal: AbortSignal.timeout(6000) },
+      );
+      if (fallbackResp.ok) {
+        const fData = (await fallbackResp.json()) as { results?: typeof results };
+        const fallbackResults = fData.results ?? [];
+        if (fallbackResults.length > 0) {
+          results = fallbackResults;
+        }
+      }
+    }
+
+    // Pick first result that has a poster_path, or just the first result
+    const hit = results.find((r) => Boolean(r.poster_path)) ?? results[0];
     if (!hit) {
       sendJson(res, 200, { poster: '', overview: '', imdbId: '', imdbRating: null });
       return;

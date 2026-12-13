@@ -307,3 +307,17 @@ export function inferDefaultMovie(
     ...overrides,
   };
 }
+
+export function getPosterUrl(movie?: Movie | null): string {
+  if (!movie) return '';
+  const raw = movie.poster || movie.poster_path || '';
+  const str = String(raw).trim();
+  if (!str) return '';
+  if (str.startsWith('/')) {
+    return `https://image.tmdb.org/t/p/w500${str}`;
+  }
+  if (str.startsWith('http://')) {
+    return str.replace(/^http:\/\//i, 'https://');
+  }
+  return str;
+}
