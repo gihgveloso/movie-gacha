@@ -18,22 +18,22 @@ export function JarContent({ entries, onRate, onReturnToGlobe }: JarContentProps
   const now = Date.now();
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3.5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="font-tech text-[10px] uppercase tracking-widest font-bold text-[#567863] tabular-nums">
+          <p className="font-tech text-[9.5px] uppercase tracking-widest font-bold text-[#567863] tabular-nums">
             {entries.length} {entries.length === 1 ? 'INGRESSO GUARDADO' : 'INGRESSOS GUARDADOS'}
           </p>
-          <h2 className="font-display-styled text-2xl sm:text-3xl text-[#262220] mt-0.5">
+          <h2 className="font-display-styled text-[1.28rem] sm:text-[1.55rem] text-[#262220] mt-0.5 leading-tight">
             O Pote de Assistidos
           </h2>
         </div>
       </div>
 
       {entries.length === 0 ? (
-        <div className="ink-card-sm rounded-2xl py-10 px-5 text-center flex flex-col items-center gap-2">
-          <p className="font-display-styled text-xl text-[#262220]">Seu pote ainda está vazio.</p>
-          <p className="text-sm text-[#5f5852] max-w-sm">
+        <div className="ink-card-sm rounded-2xl py-9 px-5 text-center flex flex-col items-center gap-2">
+          <p className="font-display-styled text-[1.08rem] text-[#262220]">Seu pote ainda está vazio.</p>
+          <p className="text-[13.5px] text-[#5f5852] max-w-sm leading-relaxed">
             Quando você puxar a alavanca e marcar um filme como “Já vi”, o ingresso vem morar aqui para você dar nota.
           </p>
         </div>
@@ -47,13 +47,13 @@ export function JarContent({ entries, onRate, onReturnToGlobe }: JarContentProps
             const meta = VIBE_META[entry.movie.vibe];
 
             return (
-              <div key={entry.movieId} className="ink-card-sm rounded-2xl p-3.5 sm:p-4 flex flex-col gap-2.5">
+              <div key={entry.movieId} className="ink-card-sm rounded-2xl p-3 sm:p-3.5 flex flex-col gap-2">
                 <div className="min-w-0">
-                  <div className="font-tech text-[10px] uppercase font-bold text-[#5f5852] tabular-nums">
+                  <div className="font-tech text-[9.5px] uppercase font-bold text-[#5f5852] tabular-nums">
                     <span style={{ color: meta.accentHex }}>{meta.shortLabel}</span> · {entry.movie.year} · ASSISTIDO EM{' '}
                     {dateLabel}
                   </div>
-                  <h3 className="font-display-styled text-lg sm:text-xl text-[#262220] leading-snug mt-0.5">
+                  <h3 className="font-display-styled text-[0.98rem] sm:text-[1.08rem] text-[#262220] leading-snug mt-0.5">
                     {entry.movie.title}
                   </h3>
                 </div>
@@ -69,11 +69,11 @@ export function JarContent({ entries, onRate, onReturnToGlobe }: JarContentProps
                           type="button"
                           onClick={() => onRate(entry.movieId, star)}
                           aria-label={`${star} estrela${star > 1 ? 's' : ''}`}
-                          className="min-h-[42px] min-w-[36px] flex items-center justify-center transition-transform active:scale-90"
+                          className="min-h-[38px] min-w-[32px] flex items-center justify-center transition-transform active:scale-90"
                         >
                           <Star
                             className="w-4 h-4"
-                            fill={active ? '#E8B858' : 'none'}
+                            fill={active ? '#F2D388' : 'none'}
                             stroke={active ? '#262220' : '#a19890'}
                             strokeWidth={2}
                           />
@@ -86,7 +86,7 @@ export function JarContent({ entries, onRate, onReturnToGlobe }: JarContentProps
                     <button
                       type="button"
                       onClick={() => onReturnToGlobe(entry.movieId)}
-                      className="ink-btn min-h-[42px] px-3.5 rounded-xl bg-[#E8B858] text-xs font-bold text-[#262220] inline-flex items-center gap-1.5"
+                      className="ink-btn min-h-[36px] px-[13px] py-[7px] rounded-xl bg-[#F2D388] hover:bg-[#ECC770] text-[12.8px] font-bold text-[#24191C] inline-flex items-center gap-1.5 leading-none"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Devolver à máquina</span>
@@ -99,7 +99,7 @@ export function JarContent({ entries, onRate, onReturnToGlobe }: JarContentProps
                       <button
                         type="button"
                         onClick={() => onReturnToGlobe(entry.movieId)}
-                        className="ink-btn min-h-[38px] px-3 rounded-lg bg-[#FCF9F2] text-xs font-bold text-[#9E264C]"
+                        className="ink-btn min-h-[34px] px-[13px] py-[7px] rounded-lg bg-[#FCF9F2] text-[12.8px] font-bold text-[#9E264C] leading-none"
                       >
                         Devolver antes
                       </button>

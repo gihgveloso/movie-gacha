@@ -197,32 +197,32 @@ export default function QuestionFlow({
   }
 
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center px-2 sm:px-4 py-2">
-      <div className="w-full max-w-xl ink-card rounded-3xl p-4 sm:p-6 flex flex-col gap-4 max-h-full modal-scroll">
+    <div className="w-full h-full flex flex-col items-center justify-center px-2 sm:px-4 py-1 sm:py-2">
+      <div className="w-full max-w-xl ink-card rounded-3xl p-3.5 sm:p-5 flex flex-col gap-2.5 sm:gap-3.5 max-h-full modal-scroll">
         {/* Top dossier step header & progress */}
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-3">
             {step > 0 ? (
               <button
                 type="button"
                 onClick={onBack}
                 aria-label="Voltar para pergunta anterior"
-                className="min-h-[44px] px-3.5 rounded-xl ink-btn bg-[#FCF9F2] text-xs font-bold text-[#211C1A] inline-flex items-center gap-1.5"
+                className="min-h-[38px] sm:min-h-[42px] px-3 rounded-xl ink-btn bg-[#FCF9F2] text-xs font-bold text-[#211C1A] inline-flex items-center gap-1.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Voltar</span>
               </button>
             ) : (
-              <span className="min-h-[44px] inline-flex items-center text-xs font-bold text-[#467355]">
+              <span className="min-h-[36px] sm:min-h-[42px] inline-flex items-center text-xs font-bold text-[#467355]">
                 Roteiro da sessão
               </span>
             )}
-            <span className="font-meta text-[11px] uppercase tracking-wider font-bold text-[#211C1A] bg-[#E8B858] border-2 border-[#211C1A] px-2.5 py-1 rounded-lg tabular-nums">
+            <span className="font-meta text-[11px] uppercase tracking-wider font-bold text-[#24191C] bg-[#F2D388] border-2 border-[#24191C] px-2.5 py-0.5 sm:py-1 rounded-lg tabular-nums">
               0{step + 1} / 0{totalSteps}
             </span>
           </div>
 
-          <div className="w-full h-2.5 rounded-full bg-[#EFE6D8] border-2 border-[#211C1A] overflow-hidden">
+          <div className="w-full h-2 rounded-full bg-[#EFE6D8] border-2 border-[#211C1A] overflow-hidden">
             <div
               className="h-full bg-[#D63A62] transition-all duration-350 ease-[cubic-bezier(0.25,1,0.5,1)]"
               style={{ width: `${progress}%` }}
@@ -231,16 +231,16 @@ export default function QuestionFlow({
         </div>
 
         {/* Animated step body + staggered option cards */}
-        <div key={step} className="animate-step-enter flex flex-col gap-4">
+        <div key={step} className="animate-step-enter flex flex-col gap-2.5 sm:gap-3.5">
           <div>
-            <h1 className="font-display-styled text-2xl sm:text-3xl text-[#211C1A] leading-tight text-balance">
+            <h1 className="font-display-styled text-[1.32rem] sm:text-[1.68rem] text-[#211C1A] leading-[1.15] text-balance">
               {title}
             </h1>
-            <p className="text-xs sm:text-sm text-[#5d554f] mt-1">{subtitle}</p>
+            <p className="text-[12.5px] sm:text-[13.5px] text-[#5d554f] mt-0.5 leading-snug">{subtitle}</p>
           </div>
 
           <div
-            className={`grid gap-2.5 ${
+            className={`grid gap-2 sm:gap-2.5 ${
               options.length >= 5 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
             }`}
           >
@@ -250,20 +250,20 @@ export default function QuestionFlow({
                 type="button"
                 onClick={opt.onClick}
                 style={{ animationDelay: `${idx * 45}ms` }}
-                className="animate-card-stagger group ink-btn min-h-[68px] w-full px-3.5 py-2.5 rounded-2xl bg-[#FCF9F2] hover:bg-[#FDECF1] text-left flex items-center justify-between gap-3"
+                className="animate-card-stagger group ink-btn min-h-[54px] sm:min-h-[60px] w-full px-[13px] py-[9px] rounded-2xl bg-[#FCF9F2] hover:bg-[#FDECF1] text-left flex items-center justify-between gap-2.5 sm:gap-3"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                   <div
-                    className="w-13 h-13 rounded-xl border-2 border-[#262220] flex items-center justify-center shrink-0 overflow-hidden"
+                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl border-2 border-[#262220] flex items-center justify-center shrink-0 overflow-hidden"
                     style={{ backgroundColor: opt.accentBg }}
                   >
-                    <OptionIllustration kind={opt.illustration} className="w-11 h-11" />
+                    <OptionIllustration kind={opt.illustration} className="w-8 h-8 sm:w-9 sm:h-9" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm sm:text-base font-bold text-[#262220] group-hover:text-[#8F2B4D] transition-colors">
+                    <div className="text-[13.5px] sm:text-[14.5px] font-bold text-[#262220] group-hover:text-[#8F2B4D] transition-colors leading-tight">
                       {opt.label}
                     </div>
-                    <div className="text-xs text-[#5d554f] mt-0.5 leading-snug">{opt.hint}</div>
+                    <div className="text-[11.5px] sm:text-[12px] text-[#5d554f] mt-0.5 leading-snug">{opt.hint}</div>
                   </div>
                 </div>
                 <ChevronRight className="w-4 h-4 text-[#262220] shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.25,1,0.5,1)] group-hover:translate-x-0.5" />
@@ -273,11 +273,11 @@ export default function QuestionFlow({
         </div>
 
         {/* Bottom tactile pill CTA */}
-        <div className="pt-1 flex justify-center">
+        <div className="pt-0.5 flex justify-center">
           <button
             type="button"
             onClick={onSkipToMachine}
-            className="ink-btn min-h-[44px] px-5 py-2 rounded-full bg-[#E8B858] text-xs sm:text-sm font-bold text-[#262220]"
+            className="ink-btn min-h-[38px] sm:min-h-[40px] px-[16px] py-[7px] rounded-full bg-[#F2D388] hover:bg-[#ECC770] text-[12.5px] sm:text-[13px] font-bold text-[#24191C]"
           >
             Ir direto para a máquina
           </button>

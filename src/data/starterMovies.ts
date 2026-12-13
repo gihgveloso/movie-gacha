@@ -34,7 +34,7 @@ export const VIBE_META: Record<
   cozy: {
     label: 'Conforto e leve',
     shortLabel: 'Conforto',
-    capsuleHex: '#E8B858',
+    capsuleHex: '#F2D388',
     accentHex: '#8C5B12',
     bgTint: '#FBF1DB',
   },

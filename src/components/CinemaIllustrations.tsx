@@ -69,7 +69,7 @@ export function OptionIllustration({
       <circle cx="32" cy="32" r="20" fill="#F6C5D3" stroke="#262220" strokeWidth="2.4" />
       <path
         d="M32 18 L36 27.5 L46 28.8 L38.6 35.4 L40.6 45 L32 40.2 L23.4 45 L25.4 35.4 L18 28.8 L28 27.5 Z"
-        fill="#E8B858"
+        fill="#F2D388"
         stroke="#262220"
         strokeWidth="2"
         strokeLinejoin="round"

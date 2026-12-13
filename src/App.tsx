@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { HelpCircle, SlidersHorizontal, Tv } from 'lucide-react';
+import { HelpCircle, SlidersHorizontal, Sparkles, Tv } from 'lucide-react';
 import GachaCanvas3D, {
   type DispenseFrame,
   type MachinePhase,
@@ -12,6 +12,7 @@ import { JarContent } from './components/JarModal';
 import PaperNoteOverlay from './components/PaperNoteOverlay';
 import QuestionFlow from './components/QuestionFlow';
 import StreamingSetupModal, { StreamingSelectorBar } from './components/StreamingSetupModal';
+import WelcomeOnboarding from './components/WelcomeOnboarding';
 import { STARTER_MOVIES, VIBE_META } from './data/starterMovies';
 import type {
   AvailabilityPref,
@@ -29,6 +30,8 @@ import { formatRuntime, selectMoviesForSpin } from './utils/gachaLogic';
 const STORAGE_KEYS = {
   streamings: 'mg_streamings_v1',
   configured: 'mg_streamings_configured_v1',
+  onboardingDone: 'movie_gacha_onboarded',
+  legacyOnboardingDone: 'mg_onboarding_done_v1',
   movies: 'mg_movies_v1',
   watched: 'mg_watched_v1',
   snoozed: 'mg_snoozed_v1',
@@ -64,6 +67,31 @@ export default function App() {
   const [hasConfiguredStreamings, setHasConfiguredStreamings] = useState<boolean>(() =>
     readStorage<boolean>(STORAGE_KEYS.configured, false),
   );
+  const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState<boolean>(() => {
+    try {
+      const flag = localStorage.getItem(STORAGE_KEYS.onboardingDone);
+      if (flag === 'true') return true;
+      const legacy = localStorage.getItem(STORAGE_KEYS.legacyOnboardingDone);
+      if (legacy === 'true') {
+        localStorage.setItem(STORAGE_KEYS.onboardingDone, 'true');
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  });
+  const [hasSavedMoviesInStorage] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEYS.movies);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) && parsed.length > 0;
+    } catch {
+      return false;
+    }
+  });
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !hasCompletedOnboarding);
   const [movies, setMovies] = useState<Movie[]>(() =>
     readStorage<Movie[]>(STORAGE_KEYS.movies, STARTER_MOVIES),
   );
@@ -77,9 +105,11 @@ export default function App() {
     readStorage<string[]>(STORAGE_KEYS.history, []),
   );
 
-  // Flow & Machine State
-  const [showStreamingModal, setShowStreamingModal] = useState<boolean>(!hasConfiguredStreamings);
-  const [viewMode, setViewMode] = useState<'questions' | 'machine'>('questions');
+  // Flow & Machine State: subsequent visits open directly onto the 3D slot machine
+  const [showStreamingModal, setShowStreamingModal] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<'questions' | 'machine'>(() =>
+    hasCompletedOnboarding ? 'machine' : 'questions',
+  );
   const [questionStep, setQuestionStep] = useState<number>(0);
   const [filters, setFilters] = useState<GachaFilters>(DEFAULT_FILTERS);
 
@@ -112,6 +142,14 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.configured, JSON.stringify(hasConfiguredStreamings));
   }, [hasConfiguredStreamings]);
+
+  useEffect(() => {
+    if (hasCompletedOnboarding) {
+      localStorage.setItem(STORAGE_KEYS.onboardingDone, 'true');
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.onboardingDone);
+    }
+  }, [hasCompletedOnboarding]);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.movies, JSON.stringify(movies));
@@ -160,6 +198,36 @@ export default function App() {
       return {
         ...prev,
         movies: prev.movies.map((m) => (m.id === movieId ? { ...m, poster: posterUrl } : m)),
+      };
+    });
+  }, []);
+
+  const handleImdbResolved = useCallback((movieId: string, imdbId: string, imdbRating: number | null) => {
+    if (!imdbId && imdbRating == null) return;
+    setMovies((prev) =>
+      prev.map((m) =>
+        m.id === movieId
+          ? {
+              ...m,
+              imdbId: imdbId || m.imdbId,
+              imdbRating: imdbRating ?? m.imdbRating,
+            }
+          : m,
+      ),
+    );
+    setSpinResult((prev) => {
+      if (!prev) return prev;
+      const changed = prev.movies.some(
+        (m) => m.id === movieId && ((imdbId && m.imdbId !== imdbId) || (imdbRating != null && m.imdbRating !== imdbRating)),
+      );
+      if (!changed) return prev;
+      return {
+        ...prev,
+        movies: prev.movies.map((m) =>
+          m.id === movieId
+            ? { ...m, imdbId: imdbId || m.imdbId, imdbRating: imdbRating ?? m.imdbRating }
+            : m,
+        ),
       };
     });
   }, []);
@@ -214,7 +282,7 @@ export default function App() {
       setMachinePhase('spinning');
       setRecentHistory((prev) => [...prev, ...picked.movies.map((m) => m.id)].slice(-10));
 
-      // Auto-fetch missing TMDB posters during spin so both Reel 2 and Result Ticket display real poster art
+      // Auto-fetch missing TMDB posters & IMDb details during spin
       for (const m of picked.movies) {
         if (!m.poster) {
           fetch(`/api/poster?title=${encodeURIComponent(m.title)}&year=${m.year}`)
@@ -228,9 +296,31 @@ export default function App() {
               // Fall back cleanly to vintage mini-poster card
             });
         }
+        if (!m.imdbId || m.imdbRating == null) {
+          fetch(`/api/imdb-info?title=${encodeURIComponent(m.title)}&year=${m.year}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data: { imdbId?: string; imdbRating?: number | null } | null) => {
+              if (data && (data.imdbId || data.imdbRating != null)) {
+                handleImdbResolved(m.id, data.imdbId ?? '', data.imdbRating ?? null);
+              }
+            })
+            .catch(() => {
+              // Ticket falls back to direct IMDb title search URL
+            });
+        }
       }
     },
-    [filters, handlePosterResolved, machinePhase, movies, recentHistory, snoozedMap, userStreamings, watchedIds],
+    [
+      filters,
+      handleImdbResolved,
+      handlePosterResolved,
+      machinePhase,
+      movies,
+      recentHistory,
+      snoozedMap,
+      userStreamings,
+      watchedIds,
+    ],
   );
 
   const handleDispenseProgress = useCallback((frame: DispenseFrame) => {
@@ -381,6 +471,44 @@ export default function App() {
     });
   };
 
+  const handleUseStarterOnboarding = () => {
+    setMovies((prev) => {
+      const userAdded = prev.filter((m) => m.source && m.source !== 'starter');
+      return [...userAdded, ...STARTER_MOVIES];
+    });
+    localStorage.setItem(STORAGE_KEYS.onboardingDone, 'true');
+    setHasCompletedOnboarding(true);
+    setHasConfiguredStreamings(true);
+    setShowOnboarding(false);
+    setActiveFolder('machine');
+    setViewMode('questions');
+    setQuestionStep(0);
+  };
+
+  const handleCompleteOnboardingWithMovies = (newItems: Movie[], replaceStarter = false) => {
+    if (replaceStarter) {
+      setMovies(newItems);
+    } else {
+      handleAddMovies(newItems);
+    }
+    localStorage.setItem(STORAGE_KEYS.onboardingDone, 'true');
+    setHasCompletedOnboarding(true);
+    setHasConfiguredStreamings(true);
+    setShowOnboarding(false);
+    setActiveFolder('machine');
+    setViewMode('questions');
+    setQuestionStep(0);
+  };
+
+  const handleSkipOnboarding = () => {
+    localStorage.setItem(STORAGE_KEYS.onboardingDone, 'true');
+    setHasCompletedOnboarding(true);
+    setHasConfiguredStreamings(true);
+    setShowOnboarding(false);
+    setActiveFolder('machine');
+    setViewMode('machine');
+  };
+
   const handleRateJar = (movieId: string, rating: number) => {
     setWatchedEntries((prev) =>
       prev.map((e) => (e.movieId === movieId ? { ...e, rating } : e)),
@@ -417,14 +545,14 @@ export default function App() {
     activeFolder === 'machine'
       ? '#E5D6C3'
       : activeFolder === 'watchlist'
-        ? '#EBC4CC'
+        ? '#E69B8C'
         : '#CED8CE';
 
   return (
     <div className="relative w-full h-[100dvh] flex flex-col overflow-hidden select-none">
-      {/* Clean Retro-Editorial Header: ONLY bold Movie Gacha wordmark + Streamings button */}
+      {/* Retro-Editorial Header: Hand-drawn Ticket + 35mm Reel Badge + Bold Movie Gacha Wordmark + Streamings button */}
       <header className="w-full max-w-5xl mx-auto px-3 sm:px-6 safe-top shrink-0 z-20">
-        <div className="pt-1.5 pb-2.5 flex items-center justify-between gap-3">
+        <div className="pt-1.5 pb-2.5 flex items-center justify-between gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => {
@@ -432,9 +560,16 @@ export default function App() {
               setMachinePhase('idle');
               setSpinResult(null);
             }}
-            className="text-left focus-visible:outline-2 focus-visible:outline-[#D65A7F] rounded-lg min-w-0 py-0.5"
+            className="text-left focus-visible:outline-2 focus-visible:outline-[#B23554] rounded-lg min-w-0 py-0.5 inline-flex items-center gap-1.5 sm:gap-2.5 group shrink"
           >
-            <span className="font-display-styled retro-logo-shadow text-[28px] sm:text-[38px] leading-none tracking-tight block whitespace-nowrap">
+            <img
+              src="/assets/aistudio/image_52293a50.png"
+              alt=""
+              className="h-8 sm:h-10 w-auto shrink-0 object-contain transition-transform duration-200 group-hover:-rotate-3"
+              aria-hidden="true"
+            />
+
+            <span className="font-display-styled retro-logo-shadow text-[clamp(1.35rem,5.5vw,1.85rem)] sm:text-[38px] leading-none tracking-tight block whitespace-nowrap">
               Movie Gacha
             </span>
           </button>
@@ -442,9 +577,9 @@ export default function App() {
           <button
             type="button"
             onClick={() => setShowStreamingModal(true)}
-            className="ink-btn min-h-[44px] px-3.5 sm:px-4 py-1.5 rounded-full bg-[#E8B858] text-xs sm:text-[13px] font-bold text-[#262220] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="ink-btn min-h-[34px] sm:min-h-[40px] px-[13px] py-[6px] rounded-full bg-[#F2D388] hover:bg-[#ECC770] text-[12px] sm:text-[12.8px] font-bold text-[#24191C] inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap shrink-0"
           >
-            <Tv className="w-3.5 h-3.5 shrink-0" />
+            <Tv className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
             <span>Streamings</span>
             <span className="font-sans tabular-nums">({userStreamings.length})</span>
           </button>
@@ -459,9 +594,9 @@ export default function App() {
         <button
           type="button"
           onClick={() => setActiveFolder('machine')}
-          className={`min-h-[44px] px-4 sm:px-5 py-2 rounded-t-2xl border-x-2 border-t-2 border-[#262220] text-xs sm:text-[13px] font-bold text-[#262220] transition-all duration-250 ease-[cubic-bezier(0.25,1,0.5,1)] whitespace-nowrap ${
+          className={`min-h-[40px] px-3.5 sm:px-5 py-1.5 rounded-t-2xl border-x-2 border-t-2 border-[#262220] text-[12px] sm:text-[12.8px] font-bold text-[#262220] transition-all duration-250 ease-[cubic-bezier(0.25,1,0.5,1)] whitespace-nowrap ${
             activeFolder === 'machine'
-              ? 'bg-[#E5D6C3] z-20 -mb-[2px] pb-2.5 translate-y-0'
+              ? 'bg-[#E5D6C3] z-20 -mb-[2px] pb-2 translate-y-0'
               : 'bg-[#E5D6C3]/80 z-0 opacity-85 hover:opacity-100 translate-y-0.5'
           }`}
         >
@@ -471,27 +606,27 @@ export default function App() {
         <button
           type="button"
           onClick={() => setActiveFolder('watchlist')}
-          className={`min-h-[44px] px-4 sm:px-5 py-2 rounded-t-2xl border-x-2 border-t-2 border-[#262220] text-xs sm:text-[13px] font-bold text-[#262220] transition-all duration-250 ease-[cubic-bezier(0.25,1,0.5,1)] whitespace-nowrap inline-flex items-center gap-1.5 ${
+          className={`min-h-[40px] px-3.5 sm:px-5 py-1.5 rounded-t-2xl border-x-2 border-t-2 border-[#262220] text-[12px] sm:text-[12.8px] font-bold text-[#262220] transition-all duration-250 ease-[cubic-bezier(0.25,1,0.5,1)] whitespace-nowrap inline-flex items-center gap-1.5 ${
             activeFolder === 'watchlist'
-              ? 'bg-[#EBC4CC] z-20 -mb-[2px] pb-2.5 translate-y-0'
-              : 'bg-[#EBC4CC]/80 z-0 opacity-85 hover:opacity-100 translate-y-0.5'
+              ? 'bg-[#F2B5A7] z-20 -mb-[2px] pb-2 translate-y-0'
+              : 'bg-[#F2B5A7]/80 z-0 opacity-85 hover:opacity-100 translate-y-0.5'
           }`}
         >
           <span>Watchlist</span>
-          <span className="font-sans text-[11px] tabular-nums opacity-80">({movies.length})</span>
+          <span className="font-sans text-[10.5px] tabular-nums opacity-80">({movies.length})</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveFolder('jar')}
-          className={`min-h-[44px] px-4 sm:px-5 py-2 rounded-t-2xl border-x-2 border-t-2 border-[#262220] text-xs sm:text-[13px] font-bold text-[#262220] transition-all duration-250 ease-[cubic-bezier(0.25,1,0.5,1)] whitespace-nowrap inline-flex items-center gap-1.5 ${
+          className={`min-h-[40px] px-3.5 sm:px-5 py-1.5 rounded-t-2xl border-x-2 border-t-2 border-[#262220] text-[12px] sm:text-[12.8px] font-bold text-[#262220] transition-all duration-250 ease-[cubic-bezier(0.25,1,0.5,1)] whitespace-nowrap inline-flex items-center gap-1.5 ${
             activeFolder === 'jar'
-              ? 'bg-[#CED8CE] z-20 -mb-[2px] pb-2.5 translate-y-0'
+              ? 'bg-[#CED8CE] z-20 -mb-[2px] pb-2 translate-y-0'
               : 'bg-[#CED8CE]/80 z-0 opacity-85 hover:opacity-100 translate-y-0.5'
           }`}
         >
           <span>Assistidos</span>
-          <span className="font-sans text-[11px] tabular-nums opacity-80">({watchedEntries.length})</span>
+          <span className="font-sans text-[10.5px] tabular-nums opacity-80">({watchedEntries.length})</span>
         </button>
       </nav>
 
@@ -506,25 +641,53 @@ export default function App() {
             {/* TAB 1: MÁQUINA */}
             {activeFolder === 'machine' && (
               <div key="folder-machine" className="animate-folder-enter flex-1 min-h-0 relative flex flex-col">
+                {showOnboarding ? (
+                  <WelcomeOnboarding
+                    existingCount={movies.length}
+                    hasSavedList={hasSavedMoviesInStorage || hasCompletedOnboarding}
+                    userStreamings={userStreamings}
+                    onUseStarterCatalog={handleUseStarterOnboarding}
+                    onCompleteWithMovies={handleCompleteOnboardingWithMovies}
+                    onSkipWithSaved={handleSkipOnboarding}
+                    onOpenStreamingModal={() => setShowStreamingModal(true)}
+                  />
+                ) : (
+                  <>
                 {/* Keep upper strip ONLY during QuestionFlow so the 3D Machine illustration breathes cleanly */}
                 {viewMode === 'questions' && (
-                  <div className="relative z-20 px-3 sm:px-5 pt-2.5 flex items-center justify-between gap-2 pointer-events-none">
-                    <span className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFE6D8] border-[1.5px] border-[#262220] text-xs font-semibold text-[#467355]">
+                  <div className="relative z-20 px-3 sm:px-5 pt-2 flex items-center justify-between gap-2 pointer-events-none">
+                    <button
+                      type="button"
+                      onClick={() => setShowOnboarding(true)}
+                      className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFE6D8] hover:bg-[#F2B5A7]/55 border-[1.5px] border-[#262220] text-xs font-semibold text-[#467355] transition-colors"
+                    >
                       <span className="font-sans font-bold text-[#262220] tabular-nums">
                         {movies.length - watchedEntries.length}
                       </span>
                       <span>filmes nos rolos</span>
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowHowItWorks(true)}
-                      className="pointer-events-auto ink-btn min-h-[42px] px-3.5 py-1.5 rounded-full bg-[#FCF9F2] text-xs font-bold text-[#262220] inline-flex items-center gap-1.5 shrink-0"
-                    >
-                      <HelpCircle className="w-3.5 h-3.5 text-[#467355]" />
-                      <span className="hidden sm:inline">Como funciona</span>
-                      <span className="sm:hidden">Ajuda</span>
                     </button>
+
+                    <div className="pointer-events-auto flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowOnboarding(true)}
+                        className="ink-btn min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3 py-1 rounded-full bg-[#F2B5A7] text-xs font-bold text-[#262220] inline-flex items-center gap-1 shrink-0"
+                        title="Reabrir tela inicial de configuração"
+                      >
+                        <Sparkles className="w-3 h-3 text-[#8F2B4D]" />
+                        <span className="hidden sm:inline">Setup inicial</span>
+                        <span className="sm:hidden">Setup</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowHowItWorks(true)}
+                        className="ink-btn min-h-[38px] sm:min-h-[40px] px-3 py-1 rounded-full bg-[#FCF9F2] text-xs font-bold text-[#262220] inline-flex items-center gap-1.5 shrink-0"
+                      >
+                        <HelpCircle className="w-3.5 h-3.5 text-[#467355]" />
+                        <span className="hidden sm:inline">Como funciona</span>
+                        <span className="sm:hidden">Ajuda</span>
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -544,12 +707,12 @@ export default function App() {
                     />
                   ) : (
                     <>
-                      {/* Balanced upper canvas stage with overflow-visible so emerging ticket never clips */}
-                      <div className="relative flex-1 min-h-0 overflow-visible mt-2 sm:mt-4">
+                      {/* Balanced upper canvas stage with horizontal mobile breathing room and overflow-visible so emerging ticket never clips */}
+                      <div className="relative flex-1 min-h-0 overflow-visible px-3 sm:px-0">
                         {!webglUnavailable ? (
                           <GachaCanvas3D
                             phase={machinePhase}
-                            capsuleColor={spinResult?.capsuleColor ?? '#E26D90'}
+                            capsuleColor={spinResult?.capsuleColor ?? '#E2557B'}
                             winningMovie={spinResult?.movies[0] ?? null}
                             previewMovie={previewMovie}
                             globeCapsules={globeCapsules}
@@ -562,16 +725,16 @@ export default function App() {
                         ) : (
                           <GachaFallback2D
                             phase={machinePhase}
-                            capsuleColor={spinResult?.capsuleColor ?? '#E26D90'}
+                            capsuleColor={spinResult?.capsuleColor ?? '#E2557B'}
                             globeCapsules={globeCapsules}
                             onDialTap={() => triggerSpin()}
                           />
                         )}
                       </div>
 
-                      {/* Non-overlapping Bottom Controls below the machine base (kept mounted invisibly during spin so canvas never resizes!) */}
+                      {/* Non-overlapping Bottom Controls below the machine base (16px top spacing; kept mounted invisibly during spin so canvas never resizes) */}
                       <div
-                        className={`shrink-0 z-20 px-3 sm:px-6 pt-1 pb-2.5 sm:pb-3.5 flex flex-col items-center gap-2 transition-opacity duration-200 ${
+                        className={`shrink-0 z-20 px-3 sm:px-6 pt-4 pb-3 sm:pb-4 flex flex-col items-center gap-2 transition-opacity duration-200 ${
                           machinePhase === 'idle'
                             ? 'opacity-100 pointer-events-auto'
                             : 'opacity-0 pointer-events-none'
@@ -588,16 +751,16 @@ export default function App() {
                           type="button"
                           onClick={() => triggerSpin()}
                           tabIndex={machinePhase === 'idle' ? 0 : -1}
-                          className="ink-btn min-h-[46px] px-7 py-2 rounded-2xl bg-[#E26D90] hover:bg-[#D95D82] text-[#FCF9F2] text-sm font-extrabold uppercase tracking-wider"
+                          className="ink-btn min-h-[44px] px-6 py-2 rounded-2xl bg-[#E2557B] hover:bg-[#D4446B] text-[#FAF3E6] text-[13px] sm:text-[13.5px] font-extrabold uppercase tracking-wider"
                         >
                           Puxar alavanca
                         </button>
 
-                        <p className="text-xs font-medium text-[#5d554f] text-center">
+                        <p className="text-[11.5px] font-medium text-[#5d554f] text-center">
                           Ou puxe a alavanca na lateral
                         </p>
 
-                        <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-4 text-xs font-semibold text-[#5d554f] pt-0.5">
+                        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-[12px] font-semibold text-[#5d554f] pt-0.5">
                           <button
                             type="button"
                             tabIndex={machinePhase === 'idle' ? 0 : -1}
@@ -607,7 +770,7 @@ export default function App() {
                               setQuestionStep(0);
                               setViewMode('questions');
                             }}
-                            className="min-h-[34px] px-3 py-1 rounded-full bg-[#FCF9F2] border border-[#262220]/35 hover:border-[#262220] text-[#262220] inline-flex items-center gap-1.5 transition-colors"
+                            className="min-h-[32px] px-[12px] py-[6px] rounded-full bg-[#FCF9F2] border border-[#262220]/35 hover:border-[#262220] text-[#262220] inline-flex items-center gap-1.5 transition-colors"
                           >
                             <SlidersHorizontal className="w-3 h-3 text-[#E26D90] shrink-0" />
                             <span>Alterar filtros ({filterSummaryText})</span>
@@ -617,16 +780,28 @@ export default function App() {
                             type="button"
                             tabIndex={machinePhase === 'idle' ? 0 : -1}
                             onClick={() => setShowHowItWorks(true)}
-                            className="min-h-[34px] px-3 py-1 rounded-full bg-[#FCF9F2] border border-[#262220]/35 hover:border-[#262220] text-[#262220] inline-flex items-center gap-1.5 transition-colors"
+                            className="min-h-[32px] px-[12px] py-[6px] rounded-full bg-[#FCF9F2] border border-[#262220]/35 hover:border-[#262220] text-[#262220] inline-flex items-center gap-1.5 transition-colors"
                           >
                             <HelpCircle className="w-3 h-3 text-[#467B5A] shrink-0" />
                             <span>Como funciona</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            tabIndex={machinePhase === 'idle' ? 0 : -1}
+                            onClick={() => setShowOnboarding(true)}
+                            className="min-h-[32px] px-[12px] py-[6px] rounded-full bg-[#F2B5A7]/55 border border-[#262220]/35 hover:border-[#262220] text-[#262220] inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <Sparkles className="w-3 h-3 text-[#8F2B4D] shrink-0" />
+                            <span>Trocar lista inicial</span>
                           </button>
                         </div>
                       </div>
                     </>
                   )}
                 </div>
+                  </>
+                )}
               </div>
             )}
 
@@ -634,8 +809,27 @@ export default function App() {
             {activeFolder === 'watchlist' && (
               <div
                 key="folder-watchlist"
-                className="animate-folder-enter flex-1 min-h-0 modal-scroll p-3.5 sm:p-6 flex flex-col gap-4"
+                className="animate-folder-enter flex-1 min-h-0 modal-scroll p-3.5 sm:p-5 flex flex-col gap-3.5"
               >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#262220]/15">
+                  <span className="text-[12.5px] sm:text-[13.5px] font-medium text-[#5d554f] leading-snug">
+                    Gerencie seus streamings e filmes carregados na máquina
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      localStorage.removeItem(STORAGE_KEYS.onboardingDone);
+                      setHasCompletedOnboarding(false);
+                      setActiveFolder('machine');
+                      setShowOnboarding(true);
+                    }}
+                    className="ink-btn min-h-[34px] px-[13px] py-[7px] rounded-full bg-[#F2B5A7] text-[12.8px] font-bold text-[#262220] inline-flex items-center gap-1.5"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#8F2B4D]" />
+                    <span>Trocar catálogo / Resetar</span>
+                  </button>
+                </div>
+
                 <StreamingSelectorBar
                   selected={userStreamings}
                   onToggle={toggleStreaming}
@@ -697,7 +891,7 @@ export default function App() {
             ref={dispenseCardRef}
             className="w-full rounded-[10px] bg-[#FCF9F2] border-2 border-[#261C1F] shadow-[3px_3px_0_#261C1F] overflow-hidden will-change-transform"
           >
-            <div className="bg-[#8F2B4D] border-b border-[#261C1F] px-2 py-1 text-center font-meta text-[7px] uppercase tracking-[0.12em] font-bold text-[#F5CE75] leading-none">
+            <div className="bg-[#8F2B4D] border-b border-[#261C1F] px-2 py-1 text-center font-meta text-[7px] uppercase tracking-[0.12em] font-bold text-[#F5DC9C] leading-none">
               ★ ADMIT ONE ★
             </div>
             <div className="bg-[#E8527A] border-b border-[#261C1F] px-2 py-0.5 text-center font-meta text-[6px] uppercase tracking-[0.14em] font-bold text-[#FCF9F2] leading-none">
@@ -743,6 +937,7 @@ export default function App() {
           result={spinResult}
           noteRect={noteRect}
           onPosterResolved={handlePosterResolved}
+          onImdbResolved={handleImdbResolved}
           onSpinAgain={handleSpinAgain}
           onSnooze={handleSnooze}
           onMarkWatched={handleMarkWatched}

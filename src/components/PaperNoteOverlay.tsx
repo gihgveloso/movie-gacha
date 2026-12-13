@@ -10,6 +10,7 @@ interface PaperNoteOverlayProps {
   result: SpinResult;
   noteRect: NoteScreenRect | null;
   onPosterResolved?: (movieId: string, posterUrl: string) => void;
+  onImdbResolved?: (movieId: string, imdbId: string, imdbRating: number | null) => void;
   onSpinAgain: () => void;
   onSnooze: () => void;
   onMarkWatched: () => void;
@@ -18,7 +19,7 @@ interface PaperNoteOverlayProps {
 
 function StreamingMiniBadge({ provider }: { provider: string }) {
   const key = provider.toLowerCase();
-  let bg = '#E8B858';
+  let bg = '#F2D388';
   let fg = '#262220';
   let label = provider === 'Rent' ? 'Aluguel' : provider;
   let accentDot: string | null = null;
@@ -45,12 +46,12 @@ function StreamingMiniBadge({ provider }: { provider: string }) {
   } else if (key.includes('mubi')) {
     bg = '#262220';
     fg = '#FCF9F2';
-    accentDot = '#E8B858';
+    accentDot = '#F2D388';
     label = 'MUBI';
   } else if (key.includes('apple')) {
     bg = '#2B2624';
     fg = '#FCF9F2';
-    accentDot = '#E8B858';
+    accentDot = '#F2D388';
     label = 'Apple TV+';
   } else if (key.includes('paramount')) {
     bg = '#0064FF';
@@ -112,7 +113,7 @@ function CinemaClubStampSeal() {
       <circle cx="48" cy="48" r="35" fill="none" stroke="#8F2B4D" strokeWidth="1.2" />
       <path
         d="M48 34 L51.4 42.2 L60 43 L53.4 48.6 L55.4 57 L48 52.4 L40.6 57 L42.6 48.6 L36 43 L44.6 42.2 Z"
-        fill="#E8B858"
+        fill="#F2D388"
         stroke="#262220"
         strokeWidth="1.6"
         strokeLinejoin="round"
@@ -230,10 +231,72 @@ function whereToWatchUrl(title: string): string {
   return `https://www.google.com/search?q=${encodeURIComponent(`${title} onde assistir`)}`;
 }
 
+function imdbMovieUrl(title: string, imdbId?: string): string {
+  if (imdbId) {
+    return `https://www.imdb.com/title/${imdbId}/`;
+  }
+  const clean = title.split('(')[0].trim();
+  return `https://www.imdb.com/find/?q=${encodeURIComponent(clean)}`;
+}
+
+function ImdbBadge({
+  movie,
+  onImdbResolved,
+}: {
+  movie: Movie;
+  onImdbResolved?: (movieId: string, imdbId: string, imdbRating: number | null) => void;
+}) {
+  const [resolvedId, setResolvedId] = useState<string>(movie.imdbId ?? '');
+  const [resolvedRating, setResolvedRating] = useState<number | null>(movie.imdbRating ?? null);
+
+  useEffect(() => {
+    setResolvedId(movie.imdbId ?? '');
+    setResolvedRating(movie.imdbRating ?? null);
+    if (movie.imdbId && movie.imdbRating != null) return;
+
+    let cancelled = false;
+    fetch(`/api/imdb-info?title=${encodeURIComponent(movie.title)}&year=${movie.year}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { imdbId?: string; imdbRating?: number | null } | null) => {
+        if (cancelled || !data) return;
+        const nextId = data.imdbId || movie.imdbId || '';
+        const nextRating = typeof data.imdbRating === 'number' ? data.imdbRating : (movie.imdbRating ?? null);
+        if (nextId) setResolvedId(nextId);
+        if (nextRating != null) setResolvedRating(nextRating);
+        if (nextId || nextRating != null) {
+          onImdbResolved?.(movie.id, nextId, nextRating);
+        }
+      })
+      .catch(() => {
+        // Keep clean IMDb link fallback
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [movie.id, movie.title, movie.year, movie.imdbId, movie.imdbRating, onImdbResolved]);
+
+  const activeId = movie.imdbId || resolvedId;
+  const activeRating = movie.imdbRating ?? resolvedRating;
+
+  return (
+    <a
+      href={imdbMovieUrl(movie.title, activeId)}
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Abrir página do filme no IMDb"
+      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F2D388] hover:bg-[#ECC770] border-[1.5px] border-[#24191C] shadow-[1.5px_1.5px_0_#24191C] text-[11px] font-extrabold text-[#24191C] leading-none whitespace-nowrap transition-transform active:translate-y-[1px]"
+    >
+      <span>★ IMDb{typeof activeRating === 'number' && activeRating > 0 ? ` ${activeRating.toFixed(1)}` : ''}</span>
+      <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+    </a>
+  );
+}
+
 export default function PaperNoteOverlay({
   result,
   noteRect,
   onPosterResolved,
+  onImdbResolved,
   onSpinAgain,
   onSnooze,
   onMarkWatched,
@@ -285,11 +348,11 @@ export default function PaperNoteOverlay({
     let raf2 = 0;
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
-        card.style.transition = 'transform 800ms cubic-bezier(0.25, 1, 0.5, 1)';
+        card.style.transition = 'transform 760ms cubic-bezier(0.22, 1, 0.36, 1)';
         card.style.transform = 'translate3d(0px, 0px, 0) scale(1, 1)';
 
         backdrop.style.transition =
-          'background-color 800ms cubic-bezier(0.25, 1, 0.5, 1), backdrop-filter 800ms cubic-bezier(0.25, 1, 0.5, 1)';
+          'background-color 760ms cubic-bezier(0.22, 1, 0.36, 1), backdrop-filter 760ms cubic-bezier(0.22, 1, 0.36, 1)';
         backdrop.style.backgroundColor = 'rgba(20, 14, 16, 0.36)';
         backdrop.style.backdropFilter = 'blur(4px) brightness(0.4)';
       });
@@ -318,7 +381,7 @@ export default function PaperNoteOverlay({
         {/* Top Retro Cinema Admission Band (Monospace strictly on ticket serial code) */}
         <div className="relative bg-[#8F2B4D] border-b-2 border-[#262220] px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
           <div className="flex flex-col min-w-0">
-            <div className="flex items-center gap-2 font-meta text-[10px] sm:text-[11px] uppercase tracking-[0.14em] font-bold text-[#F5CE75]">
+            <div className="flex items-center gap-2 font-meta text-[10px] sm:text-[11px] uppercase tracking-[0.14em] font-bold text-[#F5DC9C]">
               <span>★ ADMIT ONE ★</span>
               <span aria-hidden="true">•</span>
               <span className="truncate">NO. 042-GACHA</span>
@@ -332,7 +395,7 @@ export default function PaperNoteOverlay({
             type="button"
             onClick={onClose}
             aria-label="Fechar ingresso"
-            className="w-8 h-8 rounded-full bg-[#FCF9F2] border-2 border-[#262220] shadow-[2px_2px_0_#262220] flex items-center justify-center text-[#262220] hover:bg-[#E8B858] transition-colors shrink-0"
+            className="w-8 h-8 rounded-full bg-[#FCF9F2] border-2 border-[#262220] shadow-[2px_2px_0_#262220] flex items-center justify-center text-[#262220] hover:bg-[#F2D388] transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -366,16 +429,19 @@ export default function PaperNoteOverlay({
                 <>
                   <div className="flex items-start justify-between gap-4 sm:gap-5">
                     <div className="min-w-0 flex-1 flex flex-col gap-3">
-                      <div className="text-xs uppercase tracking-wider font-bold text-[#5d554f] tabular-nums leading-snug">
-                        Duração: <span className="text-[#262220]">{formatRuntime(movie.runtime)}</span>
-                        {' • '}
-                        Ano: <span className="text-[#262220]">{movie.year}</span>
-                        {' • '}
-                        Vibe: <span style={{ color: meta.accentHex }}>{meta.shortLabel}</span>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs uppercase tracking-wider font-bold text-[#5d554f] tabular-nums leading-snug">
+                        <span>
+                          Duração: <span className="text-[#262220]">{formatRuntime(movie.runtime)}</span>
+                          {' • '}
+                          Ano: <span className="text-[#262220]">{movie.year}</span>
+                          {' • '}
+                          Vibe: <span style={{ color: meta.accentHex }}>{meta.shortLabel}</span>
+                        </span>
+                        <ImdbBadge movie={movie} onImdbResolved={onImdbResolved} />
                       </div>
 
                       {/* Chunky Fraunces Movie Title */}
-                      <h2 className="font-display-styled text-2xl sm:text-[32px] text-[#262220] leading-[1.08] text-balance">
+                      <h2 className="font-display-styled text-[1.35rem] sm:text-[1.75rem] text-[#262220] leading-[1.08] text-balance">
                         {movie.title}
                       </h2>
 
@@ -396,7 +462,7 @@ export default function PaperNoteOverlay({
                   </div>
 
                   {/* Readable Editorial Why Line */}
-                  <p className="text-sm sm:text-[15px] font-medium text-[#262220] leading-relaxed bg-[#F5EFE6] border-2 border-[#262220] rounded-xl p-3.5 shadow-[2px_2px_0_#262220]">
+                  <p className="text-[13px] sm:text-[13.8px] font-medium text-[#262220] leading-relaxed bg-[#F5EFE6] border-2 border-[#262220] rounded-xl p-3 shadow-[2px_2px_0_#262220]">
                     “{movie.why}”
                   </p>
 
@@ -406,16 +472,16 @@ export default function PaperNoteOverlay({
                       href={youtubeTrailerUrl(movie.title)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="ink-btn min-h-[46px] px-3 py-2 rounded-xl bg-[#262220] text-[#FCF9F2] text-xs sm:text-sm font-bold flex items-center justify-center gap-2"
+                      className="ink-btn min-h-[42px] px-[13px] py-[7px] rounded-xl bg-[#262220] text-[#FCF9F2] text-[12.8px] font-bold flex items-center justify-center gap-2"
                     >
-                      <Play className="w-3.5 h-3.5 text-[#E8B858]" />
+                      <Play className="w-3.5 h-3.5 text-[#F2D388]" />
                       <span>Ver trailer</span>
                     </a>
                     <a
                       href={whereToWatchUrl(movie.title)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="ink-btn min-h-[46px] px-3 py-2 rounded-xl bg-[#FCF9F2] text-[#262220] text-xs sm:text-sm font-bold flex items-center justify-center gap-2"
+                      className="ink-btn min-h-[42px] px-[13px] py-[7px] rounded-xl bg-[#FCF9F2] text-[#262220] text-[12.8px] font-bold flex items-center justify-center gap-2"
                     >
                       <ExternalLink className="w-3.5 h-3.5 text-[#8F2B4D]" />
                       <span>Onde assistir</span>
@@ -427,10 +493,10 @@ export default function PaperNoteOverlay({
           ) : (
             <>
               <div className="flex items-center justify-between gap-2 pb-2 border-b-2 border-dashed border-[#262220]/35">
-                <h2 className="font-display-styled text-2xl sm:text-[26px] text-[#262220]">
+                <h2 className="font-display-styled text-[1.3rem] sm:text-[1.45rem] text-[#262220]">
                   Sessão Dupla
                 </h2>
-                <span className="text-[11px] uppercase font-bold bg-[#E8B858] border-2 border-[#262220] px-2.5 py-0.5 rounded-lg tabular-nums">
+                <span className="text-[11px] uppercase font-bold bg-[#F2D388] border-2 border-[#262220] px-2.5 py-0.5 rounded-lg tabular-nums">
                   {formatRuntime(totalRuntime)} total
                 </span>
               </div>
@@ -460,15 +526,18 @@ export default function PaperNoteOverlay({
                       </button>
 
                       <div className="min-w-0 flex-1 flex flex-col gap-1.5">
-                        <div className="text-[11px] font-bold text-[#5d554f] tabular-nums">
-                          <span className="bg-[#EFE6D8] border border-[#262220]/50 px-1.5 py-0.5 rounded text-[#262220] mr-1.5">
-                            {idx === 0 ? '1º Filme' : '2º Filme'}
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-bold text-[#5d554f] tabular-nums">
+                          <span>
+                            <span className="bg-[#EFE6D8] border border-[#262220]/50 px-1.5 py-0.5 rounded text-[#262220] mr-1.5">
+                              {idx === 0 ? '1º Filme' : '2º Filme'}
+                            </span>
+                            <span style={{ color: meta.accentHex }}>{meta.shortLabel}</span>
+                            {' • '}
+                            <span>{movie.year}</span>
+                            {' • '}
+                            <span>{formatRuntime(movie.runtime)}</span>
                           </span>
-                          <span style={{ color: meta.accentHex }}>{meta.shortLabel}</span>
-                          {' • '}
-                          <span>{movie.year}</span>
-                          {' • '}
-                          <span>{formatRuntime(movie.runtime)}</span>
+                          <ImdbBadge movie={movie} onImdbResolved={onImdbResolved} />
                         </div>
 
                         <h3
@@ -533,7 +602,7 @@ export default function PaperNoteOverlay({
           <button
             type="button"
             onClick={onSpinAgain}
-            className="ink-btn min-h-[44px] px-3.5 py-2 rounded-xl bg-[#E8B858] text-xs sm:text-sm font-bold text-[#262220] inline-flex items-center gap-1.5"
+            className="ink-btn min-h-[40px] px-[13px] py-[7px] rounded-xl bg-[#F2D388] hover:bg-[#ECC770] text-[12.8px] font-bold text-[#24191C] inline-flex items-center gap-1.5"
           >
             <RotateCw className="w-3.5 h-3.5" />
             <span>Girar de novo</span>
@@ -542,7 +611,7 @@ export default function PaperNoteOverlay({
           <button
             type="button"
             onClick={onSnooze}
-            className="ink-btn min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FCF9F2] text-xs sm:text-sm font-semibold text-[#262220] inline-flex items-center gap-1.5"
+            className="ink-btn min-h-[40px] px-[13px] py-[7px] rounded-xl bg-[#FCF9F2] text-[12.8px] font-semibold text-[#262220] inline-flex items-center gap-1.5"
           >
             <EyeOff className="w-3.5 h-3.5" />
             <span>Esconder 3 semanas</span>
@@ -551,7 +620,7 @@ export default function PaperNoteOverlay({
           <button
             type="button"
             onClick={onMarkWatched}
-            className="ink-btn min-h-[44px] px-4 py-2 rounded-xl bg-[#E8527A] text-xs sm:text-sm font-bold text-[#FCF9F2] inline-flex items-center gap-1.5"
+            className="ink-btn min-h-[40px] px-[14px] py-[7px] rounded-xl bg-[#E8527A] text-[12.8px] font-bold text-[#FCF9F2] inline-flex items-center gap-1.5"
           >
             <Check className="w-3.5 h-3.5" />
             <span>{isDouble ? 'Já vimos os dois' : 'Já vi'}</span>

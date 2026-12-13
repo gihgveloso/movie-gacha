@@ -62,21 +62,26 @@ function decodeHtmlEntities(input: string): string {
     .trim();
 }
 
-function parseLetterboxdOrImdbHtml(html: string, sourceUrl: string): Array<{ title: string; year?: number }> {
-  const results: Array<{ title: string; year?: number }> = [];
+function parseLetterboxdOrImdbHtml(
+  html: string,
+  sourceUrl: string,
+  page = 1,
+): { items: Array<{ title: string; year?: number; slug?: string }>; hasNextPage: boolean } {
+  const results: Array<{ title: string; year?: number; slug?: string }> = [];
   const seen = new Set<string>();
 
-  const pushItem = (rawTitle: string, rawYear?: number) => {
+  const pushItem = (rawTitle: string, rawYear?: number, rawSlug?: string) => {
     const title = decodeHtmlEntities(rawTitle).replace(/\s+/g, ' ').trim();
     if (!title || title.length < 2) return;
-    const key = `${title.toLowerCase()}-${rawYear ?? ''}`;
+    const slug = rawSlug?.trim().toLowerCase() || undefined;
+    const key = slug ? `slug:${slug}` : `${title.toLowerCase()}-${rawYear ?? ''}`;
     if (seen.has(key)) return;
     seen.add(key);
-    results.push({ title, year: rawYear });
+    results.push({ title, year: rawYear, slug });
   };
 
   if (sourceUrl.includes('letterboxd.com')) {
-    // Pattern 1: RSS feed items (<letterboxd:filmTitle> / <letterboxd:filmYear> or <title>Movie, Year</title>)
+    // Pattern 1: RSS feed items (<letterboxd:filmTitle> / <letterboxd:filmYear>)
     const filmTitleMatches = html.matchAll(
       /<letterboxd:filmTitle>([^<]+)<\/letterboxd:filmTitle>[\s\S]*?(?:<letterboxd:filmYear>(\d{4})<\/letterboxd:filmYear>)?/gi,
     );
@@ -84,15 +89,19 @@ function parseLetterboxdOrImdbHtml(html: string, sourceUrl: string): Array<{ tit
       pushItem(m[1], m[2] ? Number(m[2]) : undefined);
     }
 
-    // Pattern 2: HTML film posters (data-film-name="..." or data-item-name="...")
-    const dataNameMatches = html.matchAll(/data-(?:film|item)-name="([^"]+)"/gi);
-    for (const m of dataNameMatches) {
+    // Pattern 2: Tag-level Letterboxd poster containers (captures name, slug & optional release year together)
+    const posterTagMatches = html.matchAll(/<[^>]*\bdata-(?:film|item)-name="([^"]+)"[^>]*>/gi);
+    for (const m of posterTagMatches) {
+      const tag = m[0];
       const text = m[1];
+      const slugMatch = tag.match(/\bdata-(?:film|item)-slug="([^"]+)"/i);
+      const yearAttrMatch = tag.match(/\bdata-film-release-year="(\d{4})"/i);
       const yearMatch = text.match(/^(.*?)\s*\((\d{4})\)$/);
+      const slug = slugMatch?.[1];
       if (yearMatch) {
-        pushItem(yearMatch[1], Number(yearMatch[2]));
+        pushItem(yearMatch[1], Number(yearMatch[2]), slug);
       } else {
-        pushItem(text);
+        pushItem(text, yearAttrMatch ? Number(yearAttrMatch[1]) : undefined, slug);
       }
     }
 
@@ -115,16 +124,26 @@ function parseLetterboxdOrImdbHtml(html: string, sourceUrl: string): Array<{ tit
     }
 
     if (results.length === 0) {
-      const slugMatches = html.matchAll(/data-film-slug="([a-z0-9-]+)"/gi);
+      const slugMatches = html.matchAll(/data-(?:film|item)-slug="([a-z0-9-]+)"/gi);
       for (const m of slugMatches) {
         const readable = m[1]
           .split('-')
           .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
           .join(' ');
-        pushItem(readable);
+        pushItem(readable, undefined, m[1]);
       }
     }
-  } else if (sourceUrl.includes('imdb.com')) {
+
+    const nextPageRegex = new RegExp(`/page/${page + 1}/`, 'i');
+    const hasNextPage =
+      /<a\b[^>]*class="[^"]*\bnext\b[^"]*"[^>]*href="/i.test(html) ||
+      /<link\b[^>]*rel="next"/i.test(html) ||
+      nextPageRegex.test(html);
+
+    return { items: results, hasNextPage };
+  }
+
+  if (sourceUrl.includes('imdb.com')) {
     // Pattern 1: JSON-LD ItemList
     const jsonLdMatches = html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/gi);
     for (const m of jsonLdMatches) {
@@ -162,7 +181,7 @@ function parseLetterboxdOrImdbHtml(html: string, sourceUrl: string): Array<{ tit
     }
   }
 
-  return results.slice(0, 60);
+  return { items: results, hasNextPage: false };
 }
 
 const VALID_VIBES = ['cozy', 'thriller', 'mind-bending', 'tearjerker', 'adrenaline'] as const;
@@ -193,9 +212,10 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
 
-  // 1. Public list / Letterboxd / IMDb importer
+  // 1. Public list / Letterboxd / IMDb importer (supports multi-page Letterboxd watchlists & lists)
   app.get('/api/import-list', async (req, res) => {
     const rawInput = String(req.query.url ?? '').trim();
+    const page = Math.max(1, Math.min(200, Math.floor(Number(req.query.page) || 1)));
     if (!rawInput) {
       res.status(400).json({ error: 'Informe um @usuário do Letterboxd ou uma URL pública.' });
       return;
@@ -215,6 +235,11 @@ async function startServer() {
     if (!parsed) {
       res.status(400).json({ error: 'URL inválida para importação.' });
       return;
+    }
+
+    if (parsed.hostname.toLowerCase().includes('letterboxd.com') && !/\.rss$/i.test(parsed.pathname)) {
+      const cleanPath = parsed.pathname.replace(/\/page\/\d+\/?$/i, '').replace(/\/?$/, '/');
+      parsed.pathname = page > 1 ? `${cleanPath}page/${page}/` : cleanPath;
     }
 
     try {
@@ -237,6 +262,10 @@ async function startServer() {
       }
 
       if (response.status === 404) {
+        if (page > 1) {
+          res.json({ items: [], hasNextPage: false, page, sourceUrl: parsed.toString() });
+          return;
+        }
         res.status(404).json({
           error: 'Lista ou perfil não encontrado. Confira se o @usuário está correto e público.',
         });
@@ -259,17 +288,23 @@ async function startServer() {
         return;
       }
 
-      const items = parseLetterboxdOrImdbHtml(html, parsed.toString());
+      const canonicalUrl = response.url || parsed.toString();
+      const { items, hasNextPage } = parseLetterboxdOrImdbHtml(html, canonicalUrl, page);
       if (items.length === 0) {
         res.status(200).json({
           items: [],
+          hasNextPage: false,
+          page,
+          sourceUrl: canonicalUrl,
           warning:
-            'Nenhum filme foi detectado automaticamente nessa página. Se a lista for privada ou carregada via JavaScript, copie e cole os nomes na aba "Colar Lista".',
+            page === 1
+              ? 'Nenhum filme foi detectado automaticamente nessa página. Se a lista for privada ou carregada via JavaScript, copie e cole os nomes na aba "Colar Lista".'
+              : undefined,
         });
         return;
       }
 
-      res.json({ items, sourceUrl: parsed.toString() });
+      res.json({ items, hasNextPage, page, sourceUrl: canonicalUrl });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Erro de rede';
       res.status(502).json({
@@ -309,15 +344,19 @@ async function startServer() {
           const detailed = await Promise.all(
             top.map(async (item) => {
               let runtime = 110;
+              let imdbId: string | undefined;
+              let imdbRating: number | null = null;
               const providers: string[] = [];
               try {
                 const detResp = await fetch(
-                  `https://api.themoviedb.org/3/movie/${item.id}?api_key=${encodeURIComponent(tmdbKey)}&language=pt-BR&append_to_response=watch/providers`,
+                  `https://api.themoviedb.org/3/movie/${item.id}?api_key=${encodeURIComponent(tmdbKey)}&language=pt-BR&append_to_response=watch/providers,external_ids`,
                   { signal: AbortSignal.timeout(5000) },
                 );
                 if (detResp.ok) {
                   const det = (await detResp.json()) as {
                     runtime?: number;
+                    vote_average?: number;
+                    external_ids?: { imdb_id?: string | null };
                     'watch/providers'?: {
                       results?: {
                         BR?: {
@@ -328,6 +367,10 @@ async function startServer() {
                     };
                   };
                   if (det.runtime && det.runtime > 0) runtime = det.runtime;
+                  if (det.external_ids?.imdb_id) imdbId = det.external_ids.imdb_id;
+                  if (typeof det.vote_average === 'number' && det.vote_average > 0) {
+                    imdbRating = Math.round(det.vote_average * 10) / 10;
+                  }
                   const br = det['watch/providers']?.results?.BR;
                   for (const p of br?.flatrate ?? []) {
                     const norm = normalizeProviderName(p.provider_name) ?? p.provider_name;
@@ -357,6 +400,8 @@ async function startServer() {
                   (item.overview?.slice(0, 110).trim() || 'Filme adicionado da busca do TMDB.') +
                   (item.overview && item.overview.length > 110 ? '...' : ''),
                 poster: item.poster_path ? `https://image.tmdb.org/t/p/w500${item.poster_path}` : '',
+                imdbId,
+                imdbRating,
               };
             }),
           );
@@ -502,6 +547,117 @@ Para cada filme, retorne:
     } catch {
       res.json({ poster: '' });
     }
+  });
+
+  // 2d. Cached IMDb ID + Rating resolver (TMDB external_ids + OMDb + public IMDb suggestion fallback)
+  const imdbCache = new Map<string, { imdbId: string; imdbRating: number | null }>();
+  app.get('/api/imdb-info', async (req, res) => {
+    const rawTitle = String(req.query.title ?? '').trim();
+    const yearRaw = String(req.query.year ?? '').trim();
+    if (!rawTitle) {
+      res.json({ imdbId: '', imdbRating: null });
+      return;
+    }
+
+    const cleanPrimary = rawTitle.split('(')[0].trim();
+    const cacheKey = `${cleanPrimary.toLowerCase()}::${yearRaw}`;
+    const cached = imdbCache.get(cacheKey);
+    if (cached) {
+      res.json(cached);
+      return;
+    }
+
+    let imdbId = '';
+    let imdbRating: number | null = null;
+    const tmdbKey = process.env.TMDB_API_KEY?.trim();
+    const omdbKey = process.env.OMDB_API_KEY?.trim();
+
+    if (tmdbKey && tmdbKey !== 'OPTIONAL_TMDB_API_KEY') {
+      try {
+        const yearParam = /^\d{4}$/.test(yearRaw) ? `&year=${yearRaw}` : '';
+        let searchResp = await fetch(
+          `https://api.themoviedb.org/3/search/movie?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(cleanPrimary)}${yearParam}&include_adult=false`,
+          { signal: AbortSignal.timeout(4500) },
+        );
+        let sData = searchResp.ok
+          ? ((await searchResp.json()) as { results?: Array<{ id: number; vote_average?: number }> })
+          : null;
+        if ((!sData?.results || sData.results.length === 0) && yearParam) {
+          searchResp = await fetch(
+            `https://api.themoviedb.org/3/search/movie?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(cleanPrimary)}&include_adult=false`,
+            { signal: AbortSignal.timeout(4500) },
+          );
+          if (searchResp.ok) {
+            sData = (await searchResp.json()) as { results?: Array<{ id: number; vote_average?: number }> };
+          }
+        }
+        const hit = sData?.results?.[0];
+        if (hit) {
+          if (typeof hit.vote_average === 'number' && hit.vote_average > 0) {
+            imdbRating = Math.round(hit.vote_average * 10) / 10;
+          }
+          const detResp = await fetch(
+            `https://api.themoviedb.org/3/movie/${hit.id}/external_ids?api_key=${encodeURIComponent(tmdbKey)}`,
+            { signal: AbortSignal.timeout(4000) },
+          );
+          if (detResp.ok) {
+            const ext = (await detResp.json()) as { imdb_id?: string | null };
+            if (ext.imdb_id) imdbId = ext.imdb_id;
+          }
+        }
+      } catch {
+        // Fall through to public IMDb suggestion endpoint
+      }
+    }
+
+    if (!imdbId) {
+      try {
+        const suggResp = await fetch(
+          `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(cleanPrimary)}.json`,
+          { signal: AbortSignal.timeout(4500) },
+        );
+        if (suggResp.ok) {
+          const suggData = (await suggResp.json()) as {
+            d?: Array<{ id?: string; l?: string; y?: number; qid?: string }>;
+          };
+          const targetYear = /^\d{4}$/.test(yearRaw) ? Number(yearRaw) : null;
+          const candidates = (suggData.d ?? []).filter((d) => d.id?.startsWith('tt'));
+          const movieCandidates = candidates.filter((d) => !d.qid || d.qid === 'movie' || d.qid === 'tvMovie');
+          const pool = movieCandidates.length > 0 ? movieCandidates : candidates;
+          const exactYear =
+            targetYear !== null ? pool.find((d) => typeof d.y === 'number' && Math.abs(d.y - targetYear) <= 1) : null;
+          const best = exactYear ?? pool[0];
+          if (best?.id) imdbId = best.id;
+        }
+      } catch {
+        // Keep empty imdbId
+      }
+    }
+
+    if (omdbKey && omdbKey !== 'OPTIONAL_OMDB_API_KEY') {
+      try {
+        const omdbQuery = imdbId
+          ? `i=${encodeURIComponent(imdbId)}`
+          : `t=${encodeURIComponent(cleanPrimary)}${/^\d{4}$/.test(yearRaw) ? `&y=${yearRaw}` : ''}`;
+        const omdbResp = await fetch(`https://www.omdbapi.com/?${omdbQuery}&apikey=${encodeURIComponent(omdbKey)}`, {
+          signal: AbortSignal.timeout(4500),
+        });
+        if (omdbResp.ok) {
+          const omdbData = (await omdbResp.json()) as { imdbID?: string; imdbRating?: string };
+          if (!imdbId && omdbData.imdbID) imdbId = omdbData.imdbID;
+          const parsedScore = Number(omdbData.imdbRating);
+          if (Number.isFinite(parsedScore) && parsedScore > 0) {
+            imdbRating = Math.round(parsedScore * 10) / 10;
+          }
+        }
+      } catch {
+        // Keep fallback rating
+      }
+    }
+
+    const result = { imdbId, imdbRating };
+    imdbCache.set(cacheKey, result);
+    res.json(result);
   });
 
   // 2c. CORS-safe proxy exclusively for TMDB poster images used in 3D WebGL reel textures

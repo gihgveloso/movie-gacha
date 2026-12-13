@@ -95,7 +95,7 @@ export function WatchlistCatalogSection({
           <h3 className="font-tech text-[10px] uppercase tracking-widest font-bold text-[#567863] mb-2">
             POR VIBE NA MÁQUINA ({inMachineMovies.length})
           </h3>
-          <div className="flex flex-col gap-1.5 text-xs sm:text-sm">
+          <div className="flex flex-col gap-1.5 text-[12.5px] sm:text-[13.5px]">
             {(Object.keys(VIBE_META) as Vibe[]).map((v) => (
               <div key={v} className="flex items-center justify-between">
                 <span className="text-[#262220] font-medium">{VIBE_META[v].label}</span>
@@ -109,7 +109,7 @@ export function WatchlistCatalogSection({
           <h3 className="font-tech text-[10px] uppercase tracking-widest font-bold text-[#567863] mb-2">
             POR STREAMING NO BRASIL
           </h3>
-          <div className="flex flex-col gap-1.5 text-xs sm:text-sm">
+          <div className="flex flex-col gap-1.5 text-[12.5px] sm:text-[13.5px]">
             {providerCounts.map(([provider, count]) => (
               <div key={provider} className="flex items-center justify-between">
                 <span className="text-[#262220] font-medium">
@@ -125,13 +125,13 @@ export function WatchlistCatalogSection({
       {/* Searchable Full Watchlist */}
       <div className="ink-card-sm rounded-2xl p-4 flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display-styled text-lg sm:text-xl text-[#262220]">
+          <h3 className="font-display-styled text-[1.05rem] sm:text-[1.15rem] text-[#262220]">
             Catálogo Completo ({filteredList.length})
           </h3>
           <button
             type="button"
             onClick={onResetStarter}
-            className="min-h-[36px] px-3 rounded-lg border border-[#262220] bg-[#EFE6D8] hover:bg-[#E8B858] text-xs font-bold text-[#262220] transition-colors"
+            className="min-h-[32px] px-[13px] py-[6px] rounded-lg border border-[#262220] bg-[#EFE6D8] hover:bg-[#F2D388] text-[12px] font-bold text-[#24191C] transition-colors"
           >
             Restaurar 35 iniciais
           </button>
@@ -144,7 +144,7 @@ export function WatchlistCatalogSection({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar filme, vibe ou streaming..."
-            className="w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-[#F5EFE6] border-[1.5px] border-[#262220] text-sm text-[#262220] focus:outline-none focus:bg-white"
+            className="w-full min-h-[40px] pl-10 pr-4 rounded-xl bg-[#F5EFE6] border-[1.5px] border-[#262220] text-[13.5px] text-[#262220] focus:outline-none focus:bg-white"
           />
         </div>
 
@@ -152,7 +152,7 @@ export function WatchlistCatalogSection({
           {filteredList.map((m) => (
             <div key={m.id} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="text-sm font-bold text-[#262220] truncate">
+                <div className="text-[13.5px] font-bold text-[#262220] truncate">
                   {m.title}{' '}
                   {watchedIds.has(m.id) ? (
                     <span className="font-tech text-[10px] uppercase text-[#9E264C]">· NO POTE</span>
@@ -206,7 +206,7 @@ export default function HowItWorksModal({
             </p>
             <h2
               id="how-modal-title"
-              className="font-display-styled text-2xl sm:text-3xl text-[#262220] mt-0.5"
+              className="font-display-styled text-[1.28rem] sm:text-[1.55rem] text-[#262220] mt-0.5"
             >
               Como funciona & Catálogo
             </h2>

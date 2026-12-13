@@ -21,6 +21,8 @@ export interface Movie {
   providers: string[];
   why: string;
   poster?: string;
+  imdbId?: string;
+  imdbRating?: number | null;
   source?: 'starter' | 'letterboxd' | 'paste' | 'search' | 'screenshot';
   addedAt?: number;
 }

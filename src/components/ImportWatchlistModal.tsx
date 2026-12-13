@@ -3,6 +3,7 @@ import { Camera, Check, ClipboardPaste, Globe, Loader2, Plus, Search, X } from '
 import { VIBE_META } from '../data/starterMovies';
 import type { Movie } from '../types/movie';
 import { inferDefaultMovie, parseSmartPaste } from '../utils/gachaLogic';
+import { extractMoviesFromImageFile, fetchAllPublicListMovies } from '../utils/watchlistImport';
 
 interface WatchlistImportPanelProps {
   existingMovies: Movie[];
@@ -18,35 +19,8 @@ type ImportTab = 'letterboxd' | 'paste' | 'search' | 'screenshot';
 interface ParsedCandidate {
   title: string;
   year?: number;
+  slug?: string;
   selected: boolean;
-}
-
-function parseClientHtmlFallback(html: string, url: string): Array<{ title: string; year?: number }> {
-  const results: Array<{ title: string; year?: number }> = [];
-  const seen = new Set<string>();
-  const matches = html.matchAll(/data-(?:film|item)-name="([^"]+)"/gi);
-  for (const m of matches) {
-    const raw = m[1].trim();
-    const ym = raw.match(/^(.*?)\s*\((\d{4})\)$/);
-    const title = (ym ? ym[1] : raw).trim();
-    const year = ym ? Number(ym[2]) : undefined;
-    const key = title.toLowerCase();
-    if (title.length > 1 && !seen.has(key)) {
-      seen.add(key);
-      results.push({ title, year });
-    }
-  }
-  if (results.length === 0 && url.includes('imdb.com')) {
-    const imdbMatches = html.matchAll(/class="ipc-title__text"[^>]*>(?:\d+\.\s*)?([^<]+)</gi);
-    for (const m of imdbMatches) {
-      const title = m[1].trim();
-      if (title.length > 1 && !seen.has(title.toLowerCase())) {
-        seen.add(title.toLowerCase());
-        results.push({ title });
-      }
-    }
-  }
-  return results.slice(0, 60);
 }
 
 export function WatchlistImportPanel({
@@ -58,6 +32,7 @@ export function WatchlistImportPanel({
 
   const [listInput, setListInput] = useState('');
   const [listLoading, setListLoading] = useState(false);
+  const [listProgress, setListProgress] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [listCandidates, setListCandidates] = useState<ParsedCandidate[]>([]);
 
@@ -126,63 +101,20 @@ export function WatchlistImportPanel({
     const raw = listInput.trim();
     if (!raw) return;
     setListLoading(true);
+    setListProgress('Buscando página 1...');
     setListError(null);
     setListCandidates([]);
 
-    try {
-      const resp = await fetch(`/api/import-list?url=${encodeURIComponent(raw)}`);
-      const data = (await resp.json()) as {
-        items?: Array<{ title: string; year?: number }>;
-        error?: string;
-        warning?: string;
-        privateList?: boolean;
-      };
+    const res = await fetchAllPublicListMovies(raw, (label) => setListProgress(label));
+    setListLoading(false);
+    setListProgress(null);
 
-      if (resp.ok && data.items && data.items.length > 0) {
-        setListCandidates(data.items.map((item) => ({ ...item, selected: true })));
-        setListLoading(false);
-        return;
-      }
-
-      if (data.privateList) {
-        setListError(
-          data.error ||
-            'Esta lista está privada. Deixe pública no perfil ou copie os títulos e cole na aba "Colar Lista".',
-        );
-        setListLoading(false);
-        return;
-      }
-
-      const normalizedUrl = /^https?:\/\//i.test(raw)
-        ? raw
-        : `https://letterboxd.com/${raw.replace(/^@/, '').replace(/[^a-zA-Z0-9_-]/g, '')}/watchlist/`;
-
-      try {
-        const proxyResp = await fetch(
-          `https://api.allorigins.win/get?url=${encodeURIComponent(normalizedUrl)}`,
-        );
-        if (proxyResp.ok) {
-          const proxyJson = (await proxyResp.json()) as { contents?: string };
-          const parsed = proxyJson.contents ? parseClientHtmlFallback(proxyJson.contents, normalizedUrl) : [];
-          if (parsed.length > 0) {
-            setListCandidates(parsed.map((item) => ({ ...item, selected: true })));
-            setListLoading(false);
-            return;
-          }
-        }
-      } catch {
-        // Ignore CORS proxy fallback failure
-      }
-
-      setListError(
-        data.error ||
-          data.warning ||
-          'Não foi possível ler essa lista (pode estar privada ou bloqueada). Cole os nomes na aba "Colar Lista".',
-      );
-    } catch {
-      setListError('Erro de conexão ao buscar a lista. Tente novamente ou use "Colar Lista".');
-    } finally {
-      setListLoading(false);
+    if (res.error) {
+      setListError(res.error);
+      return;
+    }
+    if (res.items.length > 0) {
+      setListCandidates(res.items.map((item) => ({ ...item, selected: true })));
     }
   };
 
@@ -241,41 +173,18 @@ export function WatchlistImportPanel({
 
   const handleScreenshotUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setShotLoading(true);
     setShotError(null);
     setShotMovies([]);
 
-    try {
-      const reader = new FileReader();
-      const base64: string = await new Promise((resolve, reject) => {
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error('Falha ao ler arquivo'));
-        reader.readAsDataURL(file);
-      });
-
-      const resp = await fetch('/api/extract-movie', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageBase64: base64,
-          mimeType: file.type || 'image/png',
-        }),
-      });
-
-      const data = (await resp.json()) as { items?: Movie[]; error?: string };
-      if (!resp.ok) {
-        setShotError(data.error || 'Não foi possível extrair filmes dessa imagem.');
-      } else if (!data.items || data.items.length === 0) {
-        setShotError('Nenhum título de filme identificado nesse print. Tente outro recorte ou use "Colar Lista".');
-      } else {
-        setShotMovies(data.items.map((m) => ({ ...m, source: 'screenshot', addedAt: Date.now() })));
-      }
-    } catch {
-      setShotError('Erro ao enviar a imagem para análise.');
-    } finally {
-      setShotLoading(false);
-      e.target.value = '';
+    const res = await extractMoviesFromImageFile(file);
+    setShotLoading(false);
+    if (res.error) {
+      setShotError(res.error);
+    } else if (res.items.length > 0) {
+      setShotMovies(res.items);
     }
   };
 
@@ -292,7 +201,7 @@ export function WatchlistImportPanel({
         <p className="font-tech text-[10px] uppercase tracking-widest font-bold text-[#567863]">
           SEM CSV · ZERO FRICÇÃO
         </p>
-        <h3 className="font-display-styled text-xl sm:text-2xl text-[#262220] mt-0.5">
+        <h3 className="font-display-styled text-[1.1rem] sm:text-[1.25rem] text-[#262220] mt-0.5">
           Adicionar / Sincronizar
         </h3>
       </div>
@@ -307,9 +216,9 @@ export function WatchlistImportPanel({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`min-h-[42px] px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`min-h-[38px] px-2.5 py-1 rounded-lg text-[12px] font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 active
-                  ? 'bg-[#E8B858] text-[#262220] border-[1.5px] border-[#262220]'
+                  ? 'bg-[#F2D388] text-[#24191C] border-[1.5px] border-[#262220]'
                   : 'text-[#5f5852] hover:text-[#262220] border-[1.5px] border-transparent'
               }`}
             >
@@ -330,7 +239,7 @@ export function WatchlistImportPanel({
       {/* TAB 1: Letterboxd / Public URL */}
       {activeTab === 'letterboxd' && (
         <div className="flex flex-col gap-3">
-          <p className="text-xs sm:text-sm text-[#5f5852]">
+          <p className="text-[12.5px] sm:text-[13.5px] text-[#5f5852]">
             Digite seu <strong>@usuario</strong> do Letterboxd ou cole o link de uma lista pública do Letterboxd ou
             IMDb.
           </p>
@@ -341,18 +250,25 @@ export function WatchlistImportPanel({
               onChange={(e) => setListInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleFetchPublicList()}
               placeholder="@seuusuario ou https://letterboxd.com/..."
-              className="flex-1 min-h-[46px] px-3.5 rounded-xl bg-[#FCF9F2] border-[1.5px] border-[#262220] text-sm text-[#262220] focus:outline-none focus:bg-white"
+              className="flex-1 min-h-[42px] px-3.5 rounded-xl bg-[#FCF9F2] border-[1.5px] border-[#262220] text-[13.5px] text-[#262220] focus:outline-none focus:bg-white"
             />
             <button
               type="button"
               onClick={handleFetchPublicList}
               disabled={listLoading || !listInput.trim()}
-              className="ink-btn min-h-[46px] px-5 rounded-xl bg-[#262220] text-[#FCF9F2] text-xs sm:text-sm font-bold disabled:opacity-50 inline-flex items-center justify-center gap-2 whitespace-nowrap"
+              className="ink-btn min-h-[42px] px-[14px] py-[7px] rounded-xl bg-[#262220] text-[#FCF9F2] text-[12.8px] font-bold disabled:opacity-50 inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
               {listLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
               <span>Buscar lista</span>
             </button>
           </div>
+
+          {listLoading && listProgress && (
+            <div className="rounded-xl bg-[#EFE6D8] border-[1.5px] border-[#262220] px-3.5 py-2 font-tech text-xs font-bold text-[#262220] flex items-center gap-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#B23554] shrink-0" />
+              <span>{listProgress}</span>
+            </div>
+          )}
 
           {listError && (
             <div className="rounded-xl bg-[#FDECF1] border-[1.5px] border-[#E86B92] p-3 text-xs sm:text-sm text-[#9E264C]">
@@ -406,7 +322,7 @@ export function WatchlistImportPanel({
       {/* TAB 2: Smart Paste */}
       {activeTab === 'paste' && (
         <div className="flex flex-col gap-3">
-          <p className="text-xs sm:text-sm text-[#5f5852]">
+          <p className="text-[12.5px] sm:text-[13.5px] text-[#5f5852]">
             Cole aqui mensagens do WhatsApp, bloco de Notas ou vários links de uma vez. Limpamos datas, emojis e
             números automaticamente.
           </p>
@@ -420,7 +336,7 @@ export function WatchlistImportPanel({
             placeholder={
               '[12/12, 20:14] Ana: 1. Bastardos Inglórios (2009)\n- Duna: Parte 2\nhttps://letterboxd.com/film/drive-my-car/'
             }
-            className="w-full p-3.5 rounded-xl bg-[#FCF9F2] border-[1.5px] border-[#262220] text-sm text-[#262220] focus:outline-none focus:bg-white resize-none"
+            className="w-full p-3 rounded-xl bg-[#FCF9F2] border-[1.5px] border-[#262220] text-[13.5px] text-[#262220] focus:outline-none focus:bg-white resize-none"
           />
 
           {parsedPasteItems.length > 0 && (
@@ -475,7 +391,7 @@ export function WatchlistImportPanel({
                 }
               }}
               placeholder="Digite o nome de qualquer filme..."
-              className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-[#FCF9F2] border-[1.5px] border-[#262220] text-sm text-[#262220] focus:outline-none focus:bg-white"
+              className="w-full min-h-[42px] pl-10 pr-4 rounded-xl bg-[#FCF9F2] border-[1.5px] border-[#262220] text-[13.5px] text-[#262220] focus:outline-none focus:bg-white"
             />
           </div>
 
@@ -483,7 +399,7 @@ export function WatchlistImportPanel({
             <button
               type="button"
               onClick={handleQuickAddTyped}
-              className="ink-btn min-h-[44px] px-4 py-2 rounded-xl bg-[#E8B858] text-xs sm:text-sm font-bold text-[#262220] flex items-center justify-between gap-2"
+              className="ink-btn min-h-[40px] px-[13px] py-[7px] rounded-xl bg-[#F2D388] hover:bg-[#ECC770] text-[12.8px] font-bold text-[#24191C] flex items-center justify-between gap-2"
             >
               <span className="truncate">Adicionar “{searchQuery.trim()}” direto em 1 toque</span>
               <Plus className="w-4 h-4 shrink-0" />
@@ -505,7 +421,7 @@ export function WatchlistImportPanel({
                 return (
                   <div key={movie.id} className="p-3.5 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-display-styled text-base text-[#262220] truncate">
+                      <div className="font-display-styled text-[14.5px] text-[#262220] truncate">
                         {movie.title}
                       </div>
                       <div className="font-tech text-[11px] text-[#5f5852] tabular-nums mt-0.5 truncate">
@@ -516,7 +432,7 @@ export function WatchlistImportPanel({
                       type="button"
                       disabled={alreadyAdded}
                       onClick={() => handleAddSingleMovie(movie)}
-                      className={`ink-btn min-h-[42px] px-3.5 rounded-xl text-xs font-bold shrink-0 inline-flex items-center gap-1.5 ${
+                      className={`ink-btn min-h-[36px] px-[13px] py-[7px] rounded-xl text-[12.8px] font-bold shrink-0 inline-flex items-center gap-1.5 ${
                         alreadyAdded
                           ? 'bg-[#E9EFE9] text-[#3B5745]'
                           : 'bg-[#262220] text-[#FCF9F2]'
@@ -536,10 +452,10 @@ export function WatchlistImportPanel({
       {/* TAB 4: Screenshot Reader */}
       {activeTab === 'screenshot' && (
         <div className="flex flex-col gap-3">
-          <p className="text-xs sm:text-sm text-[#5f5852]">
+          <p className="text-[12.5px] sm:text-[13.5px] text-[#5f5852]">
             Suba um print de TikTok, Reel ou indicação de filme que lemos o título e preenchemos tudo automaticamente.
           </p>
-          <label className="min-h-[96px] rounded-xl border-2 border-dashed border-[#262220] bg-[#FCF9F2] hover:bg-[#FDECF1]/50 transition-colors flex flex-col items-center justify-center gap-1.5 p-4 cursor-pointer text-center">
+          <label className="min-h-[92px] rounded-xl border-2 border-dashed border-[#262220] bg-[#FCF9F2] hover:bg-[#FDECF1]/50 transition-colors flex flex-col items-center justify-center gap-1.5 p-4 cursor-pointer text-center">
             {shotLoading ? (
               <>
                 <Loader2 className="w-5 h-5 animate-spin text-[#E86B92]" />
@@ -548,7 +464,7 @@ export function WatchlistImportPanel({
             ) : (
               <>
                 <Camera className="w-5 h-5 text-[#E86B92]" />
-                <span className="text-sm font-bold text-[#262220]">Escolher print da galeria</span>
+                <span className="text-[13.5px] font-bold text-[#262220]">Escolher print da galeria</span>
                 <span className="font-tech text-[10px] uppercase text-[#5f5852]">PNG, JPG ou WebP</span>
               </>
             )}
@@ -572,7 +488,7 @@ export function WatchlistImportPanel({
               {shotMovies.map((m) => (
                 <div key={m.id} className="p-3.5 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="font-display-styled text-base text-[#262220] truncate">
+                    <div className="font-display-styled text-[14.5px] text-[#262220] truncate">
                       {m.title}
                     </div>
                     <div className="font-tech text-[11px] text-[#5f5852] tabular-nums">
@@ -586,7 +502,7 @@ export function WatchlistImportPanel({
                       setShotMovies((prev) => prev.filter((x) => x.id !== m.id));
                       showToast(`"${m.title}" entrou na máquina!`);
                     }}
-                    className="ink-btn min-h-[42px] px-3.5 rounded-xl bg-[#E86B92] text-[#FCF9F2] text-xs font-bold shrink-0"
+                    className="ink-btn min-h-[36px] px-[13px] py-[7px] rounded-xl bg-[#E86B92] text-[#FCF9F2] text-[12.8px] font-bold shrink-0"
                   >
                     Adicionar
                   </button>
