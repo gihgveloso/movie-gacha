@@ -1,0 +1,217 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --paper-outer: #efe6d8;
+  --paper-cream: #faf5ec;
+  --paper-ivory: #fcf9f2;
+  --ink-charcoal: #262220;
+  --ink-muted: #5d554f;
+  --pink-bubblegum: #e86b92;
+  --pink-cherry: #d63a62;
+  --cherry-deep: #8f2b4d;
+  --pink-blush: #f6c5d3;
+  --sage-engraving: #467355;
+  --sage-soft: #ced8ce;
+  --marigold: #e8b858;
+  --brass-gold: #d9a75c;
+  --tan-folder: #e5d6c3;
+  --rose-folder: #ebc4cc;
+  --font-display: "Fraunces", Georgia, serif;
+}
+
+html,
+body,
+#root {
+  height: 100dvh;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  font-family: var(--font-sans);
+  color: var(--ink-charcoal);
+  background-color: var(--paper-outer);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.font-display,
+.font-display-styled {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 900;
+  font-variation-settings: "SOFT" 100, "opsz" 72;
+}
+
+.retro-logo-shadow {
+  color: var(--pink-bubblegum);
+  -webkit-text-stroke: 2.2px var(--ink-charcoal);
+  paint-order: stroke fill;
+  text-shadow:
+    2.5px 2.5px 0 var(--cherry-deep),
+    4.5px 4.5px 0 var(--ink-charcoal);
+}
+
+/* Readable editorial sans for interactive UI, buttons, metadata descriptions, folder tabs */
+.font-ui,
+.font-tech {
+  font-family: var(--font-sans);
+  letter-spacing: 0.01em;
+}
+
+/* Strict monospace reserved ONLY for tiny ticket serial numbers / admission codes */
+.font-meta {
+  font-family: var(--font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.ink-card {
+  background-color: var(--paper-ivory);
+  border: 2px solid var(--ink-charcoal);
+  box-shadow: 4px 4px 0 var(--ink-charcoal);
+}
+
+.ink-card-sm {
+  background-color: var(--paper-ivory);
+  border: 2px solid var(--ink-charcoal);
+  box-shadow: 3px 3px 0 var(--ink-charcoal);
+}
+
+.ink-btn {
+  border: 2px solid var(--ink-charcoal);
+  box-shadow: 3px 3px 0 var(--ink-charcoal);
+  transition:
+    transform 240ms cubic-bezier(0.25, 1, 0.5, 1),
+    box-shadow 240ms cubic-bezier(0.25, 1, 0.5, 1),
+    background-color 180ms cubic-bezier(0.25, 1, 0.5, 1),
+    border-color 180ms ease;
+}
+
+.ink-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--ink-charcoal);
+}
+
+.ink-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink-charcoal);
+}
+
+/* Postage-stamp scalloped poster mat */
+.stamp-poster-frame {
+  background-color: var(--paper-ivory);
+  background-image: radial-gradient(circle at 6px 6px, transparent 3.5px, #fcf9f2 3.8px);
+  border: 2px solid var(--ink-charcoal);
+  box-shadow: 4px 4px 0 var(--ink-charcoal);
+}
+
+/* Subtle scattered-dot paper speckle applied ONLY inside the central folder sheet */
+.risograph-paper {
+  background-color: var(--paper-cream);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='280' viewBox='0 0 280 280'%3E%3Cg fill='%23262220' fill-opacity='0.065'%3E%3Ccircle cx='18' cy='24' r='1.1'/%3E%3Ccircle cx='74' cy='16' r='0.9'/%3E%3Ccircle cx='142' cy='38' r='1.2'/%3E%3Ccircle cx='214' cy='22' r='0.8'/%3E%3Ccircle cx='262' cy='48' r='1.1'/%3E%3Ccircle cx='44' cy='76' r='1'/%3E%3Ccircle cx='108' cy='92' r='0.85'/%3E%3Ccircle cx='178' cy='74' r='1.15'/%3E%3Ccircle cx='238' cy='96' r='0.9'/%3E%3Ccircle cx='26' cy='134' r='1.2'/%3E%3Ccircle cx='88' cy='148' r='0.8'/%3E%3Ccircle cx='156' cy='128' r='1'/%3E%3Ccircle cx='212' cy='154' r='1.1'/%3E%3Ccircle cx='266' cy='138' r='0.85'/%3E%3Ccircle cx='58' cy='192' r='1.1'/%3E%3Ccircle cx='124' cy='204' r='0.9'/%3E%3Ccircle cx='192' cy='188' r='1.2'/%3E%3Ccircle cx='248' cy='212' r='0.85'/%3E%3Ccircle cx='22' cy='246' r='0.95'/%3E%3Ccircle cx='96' cy='258' r='1.15'/%3E%3Ccircle cx='164' cy='242' r='0.8'/%3E%3Ccircle cx='228' cy='264' r='1'/%3E%3C/g%3E%3Cg fill='%23E86B92' fill-opacity='0.085'%3E%3Ccircle cx='48' cy='42' r='1.05'/%3E%3Ccircle cx='196' cy='56' r='0.9'/%3E%3Ccircle cx='132' cy='112' r='1.1'/%3E%3Ccircle cx='68' cy='168' r='0.85'/%3E%3Ccircle cx='236' cy='176' r='1.05'/%3E%3Ccircle cx='146' cy='228' r='0.95'/%3E%3Ccircle cx='204' cy='248' r='1.1'/%3E%3Ccircle cx='34' cy='218' r='0.9'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 280px 280px;
+}
+
+/* Smooth elastic transitions (cubic-bezier(0.25, 1, 0.5, 1)) */
+@keyframes folderFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes stepSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cardStaggerIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ticketUnfoldIn {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-folder-enter {
+  animation: folderFadeIn 320ms cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+
+.animate-step-enter {
+  animation: stepSlideIn 340ms cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+
+.animate-card-stagger {
+  animation: cardStaggerIn 340ms cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+
+.animate-ticket-unfold {
+  animation: ticketUnfoldIn 420ms cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+
+.safe-top {
+  padding-top: max(10px, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.modal-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.modal-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.modal-scroll::-webkit-scrollbar-thumb {
+  background: rgba(38, 34, 32, 0.25);
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Movie Gacha",
+  "description": "Máquina 3D de cápsulas para unificar suas listas de filmes e escolher o que assistir sem atrito.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
