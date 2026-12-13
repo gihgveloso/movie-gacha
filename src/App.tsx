@@ -282,30 +282,56 @@ export default function App() {
       setMachinePhase('spinning');
       setRecentHistory((prev) => [...prev, ...picked.movies.map((m) => m.id)].slice(-10));
 
-      // Auto-fetch missing TMDB posters & IMDb details during spin
+      // Auto-fetch missing TMDB/OMDb posters, overview & IMDb details during spin
       for (const m of picked.movies) {
-        if (!m.poster) {
-          fetch(`/api/poster?title=${encodeURIComponent(m.title)}&year=${m.year}`)
+        if (!m.poster || !m.overview || !m.imdbId || m.imdbRating == null) {
+          fetch(`/api/tmdb?title=${encodeURIComponent(m.title)}&year=${m.year}`)
             .then((r) => (r.ok ? r.json() : null))
-            .then((data: { poster?: string } | null) => {
-              if (data?.poster) {
-                handlePosterResolved(m.id, data.poster);
-              }
-            })
+            .then(
+              (
+                data: {
+                  poster?: string;
+                  overview?: string;
+                  imdbId?: string;
+                  imdbRating?: number | null;
+                } | null,
+              ) => {
+                if (!data) return;
+                const posterUrl = data.poster ? data.poster.replace(/^http:\/\//i, 'https://') : '';
+                setMovies((prev) =>
+                  prev.map((item) =>
+                    item.id === m.id
+                      ? {
+                          ...item,
+                          poster: item.poster || posterUrl,
+                          overview: item.overview || data.overview || '',
+                          imdbId: item.imdbId || data.imdbId || '',
+                          imdbRating: item.imdbRating ?? data.imdbRating ?? null,
+                        }
+                      : item,
+                  ),
+                );
+                setSpinResult((prevRes) => {
+                  if (!prevRes) return prevRes;
+                  return {
+                    ...prevRes,
+                    movies: prevRes.movies.map((item) =>
+                      item.id === m.id
+                        ? {
+                            ...item,
+                            poster: item.poster || posterUrl,
+                            overview: item.overview || data.overview || '',
+                            imdbId: item.imdbId || data.imdbId || '',
+                            imdbRating: item.imdbRating ?? data.imdbRating ?? null,
+                          }
+                        : item,
+                    ),
+                  };
+                });
+              },
+            )
             .catch(() => {
-              // Fall back cleanly to vintage mini-poster card
-            });
-        }
-        if (!m.imdbId || m.imdbRating == null) {
-          fetch(`/api/imdb-info?title=${encodeURIComponent(m.title)}&year=${m.year}`)
-            .then((r) => (r.ok ? r.json() : null))
-            .then((data: { imdbId?: string; imdbRating?: number | null } | null) => {
-              if (data && (data.imdbId || data.imdbRating != null)) {
-                handleImdbResolved(m.id, data.imdbId ?? '', data.imdbRating ?? null);
-              }
-            })
-            .catch(() => {
-              // Ticket falls back to direct IMDb title search URL
+              // Graceful fallback
             });
         }
       }

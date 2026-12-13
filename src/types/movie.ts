@@ -23,6 +23,7 @@ export interface Movie {
   poster?: string;
   imdbId?: string;
   imdbRating?: number | null;
+  overview?: string;
   source?: 'starter' | 'letterboxd' | 'paste' | 'search' | 'screenshot';
   addedAt?: number;
 }

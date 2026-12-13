@@ -142,12 +142,13 @@ function TicketPoster({
     setFetchedPoster('');
     if (movie.poster) return;
     let cancelled = false;
-    fetch(`/api/poster?title=${encodeURIComponent(movie.title)}&year=${movie.year}`)
+    fetch(`/api/tmdb?title=${encodeURIComponent(movie.title)}&year=${movie.year}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { poster?: string } | null) => {
         if (!cancelled && data?.poster) {
-          setFetchedPoster(data.poster);
-          onPosterResolved?.(movie.id, data.poster);
+          const url = data.poster.replace(/^http:\/\//i, 'https://');
+          setFetchedPoster(url);
+          onPosterResolved?.(movie.id, url);
         }
       })
       .catch(() => {
@@ -255,7 +256,7 @@ function ImdbBadge({
     if (movie.imdbId && movie.imdbRating != null) return;
 
     let cancelled = false;
-    fetch(`/api/imdb-info?title=${encodeURIComponent(movie.title)}&year=${movie.year}`)
+    fetch(`/api/tmdb?title=${encodeURIComponent(movie.title)}&year=${movie.year}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { imdbId?: string; imdbRating?: number | null } | null) => {
         if (cancelled || !data) return;

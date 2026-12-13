@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
 import letterboxdHandler from './api/letterboxd';
+import tmdbHandler from './api/tmdb';
 
 dotenv.config();
 
@@ -216,6 +217,11 @@ async function startServer() {
   // 0. Vercel-compatible Letterboxd watchlist & list importer
   app.get('/api/letterboxd', (req, res) => {
     void letterboxdHandler(req, res);
+  });
+
+  // 0b. Vercel-compatible TMDB/OMDb movie metadata & overview hydrator
+  app.get('/api/tmdb', (req, res) => {
+    void tmdbHandler(req, res);
   });
 
   // 1. Public list / Letterboxd / IMDb importer (supports multi-page Letterboxd watchlists & lists)
