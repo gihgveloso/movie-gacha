@@ -362,38 +362,28 @@ export default function WelcomeOnboarding({
   };
 
   return (
-    <div className="w-full h-full flex items-center justify-center p-2.5 sm:p-5 overflow-y-auto modal-scroll">
-      <div className="animate-step-enter w-full max-w-2xl ink-card rounded-3xl overflow-hidden flex flex-col">
+    <div className="w-full h-full flex md:items-center justify-start md:justify-center p-2.5 sm:p-5 overflow-y-auto modal-scroll pt-3 pb-8">
+      <div className="animate-step-enter w-full max-w-2xl ink-card rounded-3xl overflow-hidden flex flex-col my-auto">
         {/* Top Retro Coral Ticket Strip (Clean Left-Aligned Typography) */}
-        <div className="bg-[#F2B5A7] border-b-2 border-[#262220] px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div className="bg-[#F2B5A7] border-b-2 border-[#262220] px-4 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="font-meta text-[9.5px] uppercase tracking-[0.14em] font-bold text-[#6E2034] truncate">
+            <p className="font-meta text-[9px] sm:text-[9.5px] uppercase tracking-[0.14em] font-bold text-[#6E2034] truncate">
               ★ CINEMA CLUB · SESSÃO INICIAL ★
             </p>
-            <h1 className="font-display-styled text-[1.08rem] sm:text-[1.38rem] text-[#262220] leading-tight truncate">
+            <h1 className="font-display-styled text-[1rem] sm:text-[1.38rem] text-[#262220] leading-tight truncate">
               Monte sua máquina de filmes
             </h1>
           </div>
-
-          <button
-            type="button"
-            onClick={onOpenStreamingModal}
-            className="ink-btn min-h-[34px] px-[13px] py-[7px] rounded-full bg-[#F2D388] hover:bg-[#ECC770] text-[12.5px] font-bold text-[#24191C] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <Tv className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">Streamings</span>
-            <span className="font-sans tabular-nums">({userStreamings.length})</span>
-          </button>
         </div>
 
         {/* Main Onboarding Body */}
-        <div className="p-4 sm:p-6 bg-[#FCF9F2] flex flex-col gap-3">
-          <p className="text-[12.5px] sm:text-[13.5px] text-[#5d554f] leading-relaxed">
+        <div className="p-3.5 sm:p-6 bg-[#FCF9F2] flex flex-col gap-2.5 sm:gap-3">
+          <p className="text-[12px] sm:text-[13.5px] text-[#5d554f] leading-relaxed">
             Escolha como abastecer os rolos da sua máquina. Depois é só responder 4 perguntas rápidas ou puxar a
             alavanca direto.
           </p>
 
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-2 sm:gap-2.5">
             {/* Option 1: Instant Starter Catalog (35 Movies) */}
             <button
               type="button"
