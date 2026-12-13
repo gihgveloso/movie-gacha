@@ -10,7 +10,7 @@ Unifique sua watchlist do Letterboxd, notas e prints de streaming em uma máquin
 [![Three.js](https://img.shields.io/badge/Three.js-000000?style=for-the-badge&logo=three.js&logoColor=white)](https://threejs.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS_v4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Vercel Serverless](https://img.shields.io/badge/Vercel-Serverless_API-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://vercel.com/)
-[![Google Gemini](https://img.shields.io/badge/Gemini_AI-Vision_OCR-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/)
+[![Google Gemini](https://img.shields.io/badge/Google_Gemini-Vision_%26_Recomendação-4285F4?style=for-the-badge&logo=google&logoColor=white)](https://ai.google.dev/)
 [![TMDB API](https://img.shields.io/badge/TMDB_API-Metadata_%26_Posters-01B4E4?style=for-the-badge&logo=themoviedatabase&logoColor=white)](https://www.themoviedb.org/)
 
 <br />
@@ -70,7 +70,7 @@ Unifique sua watchlist do Letterboxd, notas e prints de streaming em uma máquin
 | **Gráficos 3D** | Three.js (WebGL com canvas procedural unlit e sombras pré-renderizadas) |
 | **Estilização** | Tailwind CSS v4, Tipografias retrô (*Fraunces*, *Plus Jakarta Sans*, *Space Mono*) |
 | **Backend & Serverless** | Vercel Serverless Functions (`/api/letterboxd`, `/api/tmdb`, `/api/extract-movie`), Express local |
-| **APIs Externas** | Google Gemini 2.5 Flash / Hydrogen, TMDB API (v3), OMDb API |
+| **APIs Externas** | Google Gemini API (extração de títulos em imagens e motor de recomendação), TMDB API (v3), OMDb API |
 
 ---
 
@@ -84,7 +84,7 @@ Unifique sua watchlist do Letterboxd, notas e prints de streaming em uma máquin
 
 1. **Clone o repositório:**
    ```bash
-   git clone https://github.com/seu-usuario/movie-gacha.git
+   git clone https://github.com/gihgveloso/movie-gacha.git
    cd movie-gacha
    ```
 
@@ -133,16 +133,7 @@ Unifique sua watchlist do Letterboxd, notas e prints de streaming em uma máquin
    * `GEMINI_API_KEY`
 4. Clique em **Deploy**. As rotas da SPA e as serverless functions em `/api/*` já estão configuradas através do `vercel.json`.
 
----
-
-## 🔒 Segurança
-
-* O repositório segue diretrizes rigorosas contra vazamento de credenciais: o `.gitignore` impede a inclusão de arquivos `.env`, `.env.local` e logs.
-* Chamadas para APIs que utilizam chaves privadas são intermediadas por rotas serverless (`/api/*`), impedindo a exposição de segredos no código cliente.
-
----
-
 ## 📄 Licença
 
-Este projeto é disponibilizado sob a licença [MIT](./LICENSE).
-Desenvolvido com carinho para acabar com o dilema de *"o que vamos assistir hoje?"*.
+Este projeto é disponibilizado sob a licença [MIT](./LICENSE).  
+Desenvolvido por **Giovanna Galvão Veloso** ([@gihgveloso](https://github.com/gihgveloso)).

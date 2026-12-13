@@ -86,7 +86,7 @@ function CinemaClubStampSeal() {
   if (!failed) {
     return (
       <img
-        src="/assets/aistudio/image_b1fdbcd0.png"
+        src="/assets/illustrations/image_b1fdbcd0.png"
         alt="Cinema Club Admit One"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}

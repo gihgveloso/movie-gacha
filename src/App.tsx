@@ -589,7 +589,7 @@ export default function App() {
             className="text-left focus-visible:outline-2 focus-visible:outline-[#B23554] rounded-lg min-w-0 py-0.5 inline-flex items-center gap-1.5 sm:gap-2.5 group shrink"
           >
             <img
-              src="/assets/aistudio/image_52293a50.png"
+              src="/assets/illustrations/image_52293a50.png"
               alt=""
               className="h-8 sm:h-10 w-auto shrink-0 object-contain transition-transform duration-200 group-hover:-rotate-3"
               aria-hidden="true"
