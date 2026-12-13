@@ -3,6 +3,7 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
+import letterboxdHandler from './api/letterboxd';
 
 dotenv.config();
 
@@ -211,6 +212,11 @@ function normalizeProviderName(raw: string): string | null {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
+
+  // 0. Vercel-compatible Letterboxd watchlist & list importer
+  app.get('/api/letterboxd', (req, res) => {
+    void letterboxdHandler(req, res);
+  });
 
   // 1. Public list / Letterboxd / IMDb importer (supports multi-page Letterboxd watchlists & lists)
   app.get('/api/import-list', async (req, res) => {
